@@ -154,7 +154,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </svg>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
-                تقاطع الأرقام
+                تقاطع الألغاز
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 ألغاز حسابية ذهنية · متقاطعة أفقيًا ورأسيًا

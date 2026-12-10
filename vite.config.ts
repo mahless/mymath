@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'تقاطع الأرقام — ألغاز حسابية',
-          short_name: 'تقاطع الأرقام',
+          name: 'تقاطع-ألغاز',
+          short_name: 'تقاطع-ألغاز',
           description: 'لعبة ألغاز حسابية ذهنية متقاطعة تعمل دون إنترنت كتطبيق PWA مع محرك توليد فريد دون تكرار.',
           dir: 'rtl',
           lang: 'ar',
