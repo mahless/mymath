@@ -1,0 +1,306 @@
+import type {
+  CompletedGameResult,
+  DifficultyLevel,
+  OperationType,
+  Puzzle,
+  SavedGameState,
+  SeenPuzzleRecord,
+  UserSettings,
+} from '../engine/types';
+
+const DB_NAME = 'mathcross_pwa_db';
+const DB_VERSION = 1;
+
+const STORES = {
+  SEEN: 'seen_puzzles',
+  ACTIVE: 'active_game',
+  RESULTS: 'results',
+  SETTINGS: 'settings',
+} as const;
+
+export const DEFAULT_SETTINGS: UserSettings = {
+  theme: 'system',
+  soundEnabled: true,
+  instantVerify: true,
+};
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openDB(): Promise<IDBDatabase> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.reject(new Error('IndexedDB not supported'));
+  }
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise((resolve, reject) => {
+    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+
+      if (!db.objectStoreNames.contains(STORES.SEEN)) {
+        const seenStore = db.createObjectStore(STORES.SEEN, { keyPath: 'fingerprint' });
+        seenStore.createIndex('op_diff', ['operation', 'difficulty'], { unique: false });
+        seenStore.createIndex('viewedAt', 'viewedAt', { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains(STORES.ACTIVE)) {
+        db.createObjectStore(STORES.ACTIVE, { keyPath: 'id' });
+      }
+
+      if (!db.objectStoreNames.contains(STORES.RESULTS)) {
+        const resStore = db.createObjectStore(STORES.RESULTS, {
+          keyPath: 'id',
+          autoIncrement: true,
+        });
+        resStore.createIndex('op_diff', ['operation', 'difficulty'], { unique: false });
+        resStore.createIndex('dailyDate', 'dailyDate', { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains(STORES.SETTINGS)) {
+        db.createObjectStore(STORES.SETTINGS, { keyPath: 'key' });
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error);
+    };
+  });
+
+  return dbPromise;
+}
+
+function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function txDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export async function recordSeenPuzzle(puzzle: Puzzle): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SEEN, 'readwrite');
+    const store = tx.objectStore(STORES.SEEN);
+    const existing = await reqToPromise<SeenPuzzleRecord | undefined>(
+      store.get(puzzle.fingerprint)
+    );
+    if (!existing) {
+      const record: SeenPuzzleRecord = {
+        fingerprint: puzzle.fingerprint,
+        structuralSignature: puzzle.structuralSignature,
+        topologyId: puzzle.topologyId,
+        operation: puzzle.operation,
+        difficulty: puzzle.difficulty,
+        viewedAt: Date.now(),
+        completed: false,
+      };
+      store.put(record);
+    }
+    await txDone(tx);
+  } catch {
+    // Fallback ignored if storage restricted
+  }
+}
+
+export async function markSeenPuzzleCompleted(fingerprint: string): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SEEN, 'readwrite');
+    const store = tx.objectStore(STORES.SEEN);
+    const existing = await reqToPromise<SeenPuzzleRecord | undefined>(store.get(fingerprint));
+    if (existing) {
+      store.put({ ...existing, completed: true });
+    }
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export interface SeenTierContext {
+  fingerprints: Set<string>;
+  recentStructuralSignatures: string[];
+  recentTopologyIds: string[];
+  totalSeenInTier: number;
+}
+
+export async function getSeenContext(
+  operation: OperationType,
+  difficulty: DifficultyLevel
+): Promise<SeenTierContext> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SEEN, 'readonly');
+    const store = tx.objectStore(STORES.SEEN);
+    const idx = store.index('op_diff');
+    const records = await reqToPromise<SeenPuzzleRecord[]>(
+      idx.getAll(IDBKeyRange.only([operation, difficulty]))
+    );
+    records.sort((a, b) => a.viewedAt - b.viewedAt);
+
+    return {
+      fingerprints: new Set(records.map((r) => r.fingerprint)),
+      recentStructuralSignatures: records.slice(-16).map((r) => r.structuralSignature),
+      recentTopologyIds: records.slice(-10).map((r) => r.topologyId),
+      totalSeenInTier: records.length,
+    };
+  } catch {
+    return {
+      fingerprints: new Set(),
+      recentStructuralSignatures: [],
+      recentTopologyIds: [],
+      totalSeenInTier: 0,
+    };
+  }
+}
+
+export async function getAllSeenRecords(): Promise<SeenPuzzleRecord[]> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SEEN, 'readonly');
+    const records = await reqToPromise<SeenPuzzleRecord[]>(tx.objectStore(STORES.SEEN).getAll());
+    return records.sort((a, b) => b.viewedAt - a.viewedAt);
+  } catch {
+    return [];
+  }
+}
+
+export async function clearSeenHistoryForTier(
+  operation: OperationType,
+  difficulty: DifficultyLevel
+): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SEEN, 'readwrite');
+    const store = tx.objectStore(STORES.SEEN);
+    const idx = store.index('op_diff');
+    const records = await reqToPromise<SeenPuzzleRecord[]>(
+      idx.getAll(IDBKeyRange.only([operation, difficulty]))
+    );
+    for (const r of records) {
+      store.delete(r.fingerprint);
+    }
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function saveActiveGame(state: SavedGameState): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readwrite');
+    tx.objectStore(STORES.ACTIVE).put(state);
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function loadActiveGame(id = 'current'): Promise<SavedGameState | null> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readonly');
+    const state = await reqToPromise<SavedGameState | undefined>(
+      tx.objectStore(STORES.ACTIVE).get(id)
+    );
+    return state ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteActiveGame(id = 'current'): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readwrite');
+    tx.objectStore(STORES.ACTIVE).delete(id);
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function saveCompletedResult(
+  result: Omit<CompletedGameResult, 'id'>
+): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.RESULTS, 'readwrite');
+    tx.objectStore(STORES.RESULTS).add(result);
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function getAllResults(): Promise<CompletedGameResult[]> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.RESULTS, 'readonly');
+    const all = await reqToPromise<CompletedGameResult[]>(tx.objectStore(STORES.RESULTS).getAll());
+    return all.sort((a, b) => b.completedAt - a.completedAt);
+  } catch {
+    return [];
+  }
+}
+
+export async function clearAllHistory(): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction([STORES.RESULTS, STORES.SEEN], 'readwrite');
+    tx.objectStore(STORES.RESULTS).clear();
+    tx.objectStore(STORES.SEEN).clear();
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function hasCompletedDaily(dateStr: string): Promise<CompletedGameResult | null> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.RESULTS, 'readonly');
+    const idx = tx.objectStore(STORES.RESULTS).index('dailyDate');
+    const items = await reqToPromise<CompletedGameResult[]>(idx.getAll(IDBKeyRange.only(dateStr)));
+    const match = items.find((r) => r.isDaily);
+    return match ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadSettings(): Promise<UserSettings> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SETTINGS, 'readonly');
+    const row = await reqToPromise<{ key: string; value: UserSettings } | undefined>(
+      tx.objectStore(STORES.SETTINGS).get('user_settings')
+    );
+    return row ? { ...DEFAULT_SETTINGS, ...row.value } : DEFAULT_SETTINGS;
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export async function saveSettings(settings: UserSettings): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SETTINGS, 'readwrite');
+    tx.objectStore(STORES.SETTINGS).put({ key: 'user_settings', value: settings });
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}

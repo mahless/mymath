@@ -1,0 +1,6 @@
+{
+  "name": "تقاطع الأرقام — ألغاز حسابية",
+  "description": "لعبة ألغاز حسابية ذهنية متقاطعة تعمل دون إنترنت كتطبيق PWA مع محرك توليد فريد دون تكرار.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
