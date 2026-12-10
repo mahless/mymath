@@ -219,6 +219,7 @@ function isValidSavedGame(state: unknown): state is SavedGameState {
   if (!VALID_OPS.has(p.operation) || !VALID_DIFFS.has(p.difficulty)) return false;
   if (!Array.isArray(p.cells) || !Array.isArray(p.equations) || p.cells.length === 0) return false;
   if (!s.inputs || typeof s.inputs !== 'object') return false;
+  if (typeof s.mistakes === 'number' && s.mistakes >= 3) return false;
   return true;
 }
 

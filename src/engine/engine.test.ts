@@ -7,7 +7,11 @@ import {
   generateUniquePuzzle,
 } from './generator';
 import { hashStringToSeed } from './prng';
-import { calculatePuzzleScore } from './scoring';
+import {
+  MAX_MISTAKES,
+  calculatePuzzleScore,
+  getRemainingHearts,
+} from './scoring';
 import { countSolutions, evalEquation, evaluatePuzzleProgress } from './solver';
 import { getAllTemplates, getTemplatesForDifficulty } from './templates';
 import type { DifficultyLevel, OperationType } from './types';
@@ -288,4 +292,13 @@ test('multi-digit hidden cell waits for full digits before flagging an error', (
     true,
     'Should mark 2-digit cell as incorrect once 2 digits are entered and wrong'
   );
+});
+
+test('three-hearts limit deducts one heart per mistake until 0 on 3rd mistake', () => {
+  assert.equal(MAX_MISTAKES, 3);
+  assert.equal(getRemainingHearts(0), 3);
+  assert.equal(getRemainingHearts(1), 2);
+  assert.equal(getRemainingHearts(2), 1);
+  assert.equal(getRemainingHearts(3), 0);
+  assert.equal(getRemainingHearts(5), 0);
 });

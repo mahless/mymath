@@ -2,6 +2,7 @@ import {
   ArrowRight,
   Check,
   Eye,
+  Heart,
   Lightbulb,
   Pause,
   Play,
@@ -9,7 +10,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
-import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
+import {
+  DIFFICULTY_META,
+  MAX_MISTAKES,
+  OPERATION_META,
+  formatDuration,
+  getRemainingHearts,
+} from '../engine/scoring';
 import type { Puzzle, PuzzleProgressCheck } from '../engine/types';
 import { NumberPad } from './NumberPad';
 import { PuzzleGrid } from './PuzzleGrid';
@@ -24,7 +31,7 @@ interface GamePlayViewProps {
   mistakes: number;
   instantVerify: boolean;
   progress: PuzzleProgressCheck;
-  gameStatus: 'playing' | 'paused' | 'victory';
+  gameStatus: 'playing' | 'paused' | 'victory' | 'lost';
   victorySummary: { score: number; accuracy: number; elapsedSeconds: number } | null;
   onSelectCell: (index: number) => void;
   onDigit: (digit: string) => void;
@@ -86,6 +93,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
 
   const selectedCell = selectedCellIndex !== null ? puzzle.cells[selectedCellIndex] : null;
   const canEditSelected = selectedCell !== null && !selectedCell.given && gameStatus === 'playing';
+  const remainingHearts = getRemainingHearts(mistakes);
 
   return (
     <div className="min-h-screen w-full px-3 py-2 sm:px-6 sm:py-5">
@@ -203,9 +211,36 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
                 onSelectCell={onSelectCell}
               />
 
-              <p className="mt-1 text-center text-[11px] text-slate-400 dark:text-slate-500 sm:mt-2 sm:text-xs">
-                العملية: {opMeta.labelAr} · النقطة الصغيرة في الزاوية تميّز الناتج
-              </p>
+              <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-center sm:mt-2.5 sm:gap-2.5">
+                <div
+                  data-testid="hearts-indicator"
+                  aria-label={`المحاولات المتبقية: ${remainingHearts} من ${MAX_MISTAKES}`}
+                  className="inline-flex items-center gap-1"
+                >
+                  {Array.from({ length: MAX_MISTAKES }).map((_, idx) => {
+                    const active = idx < remainingHearts;
+                    return (
+                      <Heart
+                        key={idx}
+                        data-testid={`heart-${idx}`}
+                        data-active={active ? 'true' : 'false'}
+                        className={`h-3.5 w-3.5 transition-all duration-200 sm:h-4 sm:w-4 ${
+                          active
+                            ? 'fill-rose-500 text-rose-500 drop-shadow-[0_0_4px_rgba(244,63,94,0.35)]'
+                            : 'scale-90 fill-slate-200 text-slate-300 opacity-60 dark:fill-slate-800 dark:text-slate-700'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    );
+                  })}
+                </div>
+                <span aria-hidden="true" className="text-[11px] text-slate-300 dark:text-slate-700">
+                  ·
+                </span>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 sm:text-xs">
+                  العملية: {opMeta.labelAr} · النقطة الصغيرة في الزاوية تميّز الناتج
+                </p>
+              </div>
 
               {/* Standalone Glowing Checkmark (shown for 2 seconds before Victory Modal) */}
               {gameStatus === 'victory' && victorySummary && !showVictoryModal && (
@@ -360,6 +395,64 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
                 type="button"
                 onClick={onExitToTitle}
                 className="flex min-h-[46px] w-full items-center justify-center rounded-xl border border-slate-200 font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                العودة للقائمة الرئيسية
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Game Over Modal (3 Mistakes) */}
+      {gameStatus === 'lost' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="انتهت المحاولات"
+          data-testid="gameover-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-rose-200/90 bg-white p-6 text-center shadow-2xl dark:border-rose-900/60 dark:bg-slate-900 sm:p-7">
+            <div className="mx-auto mb-3 inline-flex items-center gap-1.5 rounded-2xl bg-rose-50 px-3.5 py-2 dark:bg-rose-950/50">
+              {Array.from({ length: MAX_MISTAKES }).map((_, idx) => (
+                <Heart
+                  key={idx}
+                  className="h-5 w-5 fill-slate-200 text-slate-300 dark:fill-slate-800 dark:text-slate-700"
+                  aria-hidden="true"
+                />
+              ))}
+            </div>
+
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 sm:text-2xl">
+              شغل مخك شويه المره الجايه 😄
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+              استنفدت جميع القلوب الثلاثة ({opMeta.labelAr} · {diffMeta.labelAr})
+            </p>
+
+            <div className="mt-6 flex flex-col gap-2.5">
+              <button
+                type="button"
+                data-start="true"
+                data-testid="gameover-retry-btn"
+                onClick={onRestartPuzzle}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 font-bold text-white transition hover:bg-indigo-700 dark:bg-indigo-500"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <span>إعادة هذا اللغز</span>
+              </button>
+              <button
+                type="button"
+                data-testid="gameover-next-btn"
+                onClick={onNextPuzzle}
+                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <span>لغز جديد</span>
+              </button>
+              <button
+                type="button"
+                onClick={onExitToTitle}
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl text-sm font-medium text-slate-500 transition hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
               >
                 العودة للقائمة الرئيسية
               </button>

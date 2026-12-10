@@ -8,7 +8,7 @@ import {
   getDailyOperationAndDifficulty,
   getTodayDateString,
 } from './engine/generator';
-import { DIFFICULTY_META, calculatePuzzleScore } from './engine/scoring';
+import { DIFFICULTY_META, MAX_MISTAKES, calculatePuzzleScore } from './engine/scoring';
 import { evaluatePuzzleProgress } from './engine/solver';
 import type {
   CompletedGameResult,
@@ -43,7 +43,7 @@ import {
   playVictorySound,
 } from './utils/sound';
 
-type ScreenMode = 'title' | 'playing' | 'paused' | 'victory';
+type ScreenMode = 'title' | 'playing' | 'paused' | 'victory' | 'lost';
 
 export default function App() {
   const [screen, setScreen] = useState<ScreenMode>('title');
@@ -101,7 +101,11 @@ export default function App() {
   // Sync document.body.dataset.state for deterministic game state machine tracking
   useEffect(() => {
     const mapped =
-      screen === 'victory' ? 'gameover' : screen === 'paused' ? 'paused' : screen;
+      screen === 'victory' || screen === 'lost'
+        ? 'gameover'
+        : screen === 'paused'
+          ? 'paused'
+          : screen;
     document.body.dataset.state = mapped;
   }, [screen]);
 
@@ -175,8 +179,12 @@ export default function App() {
         return;
       }
 
-      // 4. Return from Playing or Victory back to Title
-      if (screenRef.current === 'playing' || screenRef.current === 'victory') {
+      // 4. Return from Playing, Victory, or Lost back to Title
+      if (
+        screenRef.current === 'playing' ||
+        screenRef.current === 'victory' ||
+        screenRef.current === 'lost'
+      ) {
         setScreen('title');
         void refreshLibraryData();
         return;
@@ -469,9 +477,17 @@ export default function App() {
       return;
     }
 
-    if (newlyErrored && settings.instantVerify) {
-      setMistakes((m) => m + 1);
+    if (newlyErrored) {
+      const nextMistakes = mistakes + 1;
+      setMistakes(nextMistakes);
       playErrorSound(settings.soundEnabled);
+
+      if (nextMistakes >= MAX_MISTAKES) {
+        if (!puzzle.isDaily) {
+          void deleteActiveGame('current').then(() => refreshLibraryData());
+        }
+        setScreen('lost');
+      }
     } else if (newlySolved && settings.instantVerify) {
       playEquationSolvedSound(settings.soundEnabled);
     }
@@ -485,6 +501,7 @@ export default function App() {
     settings.instantVerify,
     settings.soundEnabled,
     handleVictory,
+    refreshLibraryData,
   ]);
 
   const handleDigit = useCallback(
@@ -595,12 +612,17 @@ export default function App() {
         return;
       }
 
-      if (screen === 'victory') {
+      if (screen === 'victory' || screen === 'lost') {
         if (e.key === 'Enter') {
           e.preventDefault();
           if (puzzle) {
             void startNewPuzzle(puzzle.operation, puzzle.difficulty, false);
           }
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          setScreen('title');
+          syncHistoryBackToDepth(1);
+          void refreshLibraryData();
         }
         return;
       }

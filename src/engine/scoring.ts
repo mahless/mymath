@@ -93,6 +93,12 @@ export function calculatePuzzleScore(params: {
   return { score, accuracy };
 }
 
+export const MAX_MISTAKES = 3;
+
+export function getRemainingHearts(mistakes: number): number {
+  return Math.max(0, MAX_MISTAKES - Math.max(0, mistakes));
+}
+
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const mins = Math.floor(s / 60);
