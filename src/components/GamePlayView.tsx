@@ -1,6 +1,6 @@
 import {
   ArrowRight,
-  CheckCircle2,
+  Check,
   Eye,
   Lightbulb,
   Pause,
@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
 import type { Puzzle, PuzzleProgressCheck } from '../engine/types';
 import { NumberPad } from './NumberPad';
@@ -70,6 +70,19 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
     () => new Set(progress.incorrectCellIndices),
     [progress.incorrectCellIndices]
   );
+
+  const [showVictoryModal, setShowVictoryModal] = useState(false);
+
+  useEffect(() => {
+    if (gameStatus === 'victory' && victorySummary) {
+      setShowVictoryModal(false);
+      const timer = window.setTimeout(() => {
+        setShowVictoryModal(true);
+      }, 2000);
+      return () => window.clearTimeout(timer);
+    }
+    setShowVictoryModal(false);
+  }, [gameStatus, victorySummary, puzzle.id]);
 
   const selectedCell = selectedCellIndex !== null ? puzzle.cells[selectedCellIndex] : null;
   const canEditSelected = selectedCell !== null && !selectedCell.given && gameStatus === 'playing';
@@ -178,7 +191,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
             data-testid="puzzle-board-frame"
             className="rounded-3xl bg-gradient-to-br from-indigo-500 via-sky-400 to-teal-400 p-[1px] shadow-[0_0_20px_rgba(79,70,229,0.22),0_0_8px_rgba(20,184,166,0.16)] dark:from-indigo-400 dark:via-sky-400 dark:to-teal-300 dark:shadow-[0_0_24px_rgba(99,102,241,0.35),0_0_12px_rgba(45,212,191,0.24)] lg:col-span-7"
           >
-            <div className="flex h-full flex-col items-center rounded-[23px] bg-white px-3 py-2.5 dark:bg-slate-900 sm:p-6">
+            <div className="relative flex h-full flex-col items-center rounded-[23px] bg-white px-3 py-2.5 dark:bg-slate-900 sm:p-6">
               <PuzzleGrid
                 puzzle={puzzle}
                 inputs={inputs}
@@ -193,6 +206,25 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
               <p className="mt-1 text-center text-[11px] text-slate-400 dark:text-slate-500 sm:mt-2 sm:text-xs">
                 العملية: {opMeta.labelAr} · النقطة الصغيرة في الزاوية تميّز الناتج
               </p>
+
+              {/* Standalone Glowing Checkmark (shown for 2 seconds before Victory Modal) */}
+              {gameStatus === 'victory' && victorySummary && !showVictoryModal && (
+                <div
+                  aria-live="polite"
+                  aria-label="تم حل اللغز بنجاح"
+                  className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+                >
+                  <div
+                    data-testid="victory-checkmark-badge"
+                    className="animate-victory-check flex h-24 w-24 items-center justify-center rounded-full border-[3px] border-emerald-500 bg-white text-emerald-600 shadow-[0_0_32px_rgba(16,185,129,0.7)] dark:border-emerald-400 dark:text-emerald-600 dark:shadow-[0_0_36px_rgba(52,211,153,0.75)]"
+                  >
+                    <Check
+                      className="h-12 w-12 stroke-[3]"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -276,7 +308,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
       )}
 
       {/* Victory Modal */}
-      {gameStatus === 'victory' && victorySummary && (
+      {gameStatus === 'victory' && victorySummary && showVictoryModal && (
         <div
           role="dialog"
           aria-modal="true"
@@ -285,10 +317,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm"
         >
           <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:p-7">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
-              <CheckCircle2 className="h-8 w-8" />
-            </div>
-            <h2 className="mt-4 text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
               أحسنت! حل متقن
             </h2>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">

@@ -208,6 +208,20 @@ export async function saveActiveGame(state: SavedGameState): Promise<void> {
   }
 }
 
+const VALID_OPS = new Set<string>(['add', 'sub', 'mul', 'div']);
+const VALID_DIFFS = new Set<string>(['beginner', 'easy', 'medium', 'hard', 'expert']);
+
+function isValidSavedGame(state: unknown): state is SavedGameState {
+  if (!state || typeof state !== 'object') return false;
+  const s = state as SavedGameState;
+  const p = s.puzzle;
+  if (!p || typeof p !== 'object') return false;
+  if (!VALID_OPS.has(p.operation) || !VALID_DIFFS.has(p.difficulty)) return false;
+  if (!Array.isArray(p.cells) || !Array.isArray(p.equations) || p.cells.length === 0) return false;
+  if (!s.inputs || typeof s.inputs !== 'object') return false;
+  return true;
+}
+
 export async function loadActiveGame(id = 'current'): Promise<SavedGameState | null> {
   try {
     const db = await openDB();
@@ -215,7 +229,8 @@ export async function loadActiveGame(id = 'current'): Promise<SavedGameState | n
     const state = await reqToPromise<SavedGameState | undefined>(
       tx.objectStore(STORES.ACTIVE).get(id)
     );
-    return state ?? null;
+    if (!state || !isValidSavedGame(state)) return null;
+    return state;
   } catch {
     return null;
   }
@@ -250,7 +265,15 @@ export async function getAllResults(): Promise<CompletedGameResult[]> {
     const db = await openDB();
     const tx = db.transaction(STORES.RESULTS, 'readonly');
     const all = await reqToPromise<CompletedGameResult[]>(tx.objectStore(STORES.RESULTS).getAll());
-    return all.sort((a, b) => b.completedAt - a.completedAt);
+    return all
+      .filter(
+        (r) =>
+          r &&
+          VALID_OPS.has(r.operation) &&
+          VALID_DIFFS.has(r.difficulty) &&
+          typeof r.completedAt === 'number'
+      )
+      .sort((a, b) => b.completedAt - a.completedAt);
   } catch {
     return [];
   }

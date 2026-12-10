@@ -135,116 +135,121 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     : 0;
 
   return (
-    <div className="min-h-screen w-full px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
+    <div className="min-h-screen w-full px-4 pt-3 pb-6 sm:px-6 sm:pt-5 lg:px-10 lg:py-6">
       <div className="mx-auto max-w-5xl">
-        {/* Compact Game Utility Top Row */}
-        <header className="flex items-center justify-between gap-4 pb-6">
-          <div className="flex items-center gap-3">
-            <svg
-              viewBox="0 0 44 44"
-              className="h-11 w-11 shrink-0"
-              aria-hidden="true"
-            >
-              <rect width="44" height="44" rx="12" className="fill-indigo-600 dark:fill-indigo-500" />
-              <rect x="7" y="18" width="8" height="8" rx="2" fill="#FFFFFF" opacity="0.95" />
-              <rect x="18" y="18" width="8" height="8" rx="2" fill="#F59E0B" />
-              <rect x="29" y="18" width="8" height="8" rx="2" fill="#FFFFFF" opacity="0.95" />
-              <rect x="18" y="7" width="8" height="8" rx="2" fill="#FFFFFF" opacity="0.82" />
-              <rect x="18" y="29" width="8" height="8" rx="2" fill="#14B8A6" />
-            </svg>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
-                تقاطع الألغاز
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                ألغاز حسابية ذهنية · متقاطعة أفقيًا ورأسيًا
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <PWAInstallButton />
-            <div ref={settingsContainerRef} className="relative">
-              <button
-                type="button"
-                data-testid="settings-btn"
-                onClick={toggleSettingsMenu}
-                aria-label="الإعدادات"
-                aria-expanded={settingsOpen}
-                aria-haspopup="menu"
-                className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border transition ${
-                  settingsOpen
-                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/70 dark:text-indigo-300'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
-                }`}
+        {/* Sticky Game Utility Header with Thin Glowing Colored Frame */}
+        <div
+          data-testid="title-header-frame"
+          className="sticky top-3 z-30 mb-5 rounded-2xl bg-gradient-to-br from-indigo-500 via-sky-400 to-teal-400 p-[1px] shadow-[0_0_20px_rgba(79,70,229,0.22),0_0_8px_rgba(20,184,166,0.16)] dark:from-indigo-400 dark:via-sky-400 dark:to-teal-300 dark:shadow-[0_0_24px_rgba(99,102,241,0.35),0_0_12px_rgba(45,212,191,0.24)] sm:top-4 sm:mb-6"
+        >
+          <header className="flex items-center justify-between gap-3 rounded-[15px] bg-white/95 px-3.5 py-2.5 backdrop-blur-md dark:bg-slate-900/95 sm:gap-4 sm:px-5 sm:py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <svg
+                viewBox="0 0 44 44"
+                className="h-10 w-10 shrink-0 sm:h-11 sm:w-11"
+                aria-hidden="true"
               >
-                <Settings className="h-5 w-5" />
-              </button>
-
-              {settingsOpen && (
-                <div
-                  role="menu"
-                  aria-label="قائمة الإعدادات"
-                  data-settings-menu-open="true"
-                  className="absolute left-0 top-full z-40 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      closeSettingsMenu(false);
-                      onOpenStats();
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <BarChart3 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                      <span>الإحصائيات والسجل</span>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={onToggleSound}
-                    className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      {soundEnabled ? (
-                        <Volume2 className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                      ) : (
-                        <VolumeX className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                      )}
-                      <span>الأصوات</span>
-                    </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
-                      {soundEnabled ? 'مفعّلة' : 'مكتومة'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={onToggleTheme}
-                    className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      {isDark ? (
-                        <Sun className="h-4 w-4 text-amber-500" aria-hidden="true" />
-                      ) : (
-                        <Moon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                      )}
-                      <span>المظهر</span>
-                    </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
-                      {isDark ? 'داكن' : 'فاتح'}
-                    </span>
-                  </button>
-                </div>
-              )}
+                <rect width="44" height="44" rx="12" className="fill-indigo-600 dark:fill-indigo-500" />
+                <rect x="7" y="18" width="8" height="8" rx="2" fill="#FFFFFF" opacity="0.95" />
+                <rect x="18" y="18" width="8" height="8" rx="2" fill="#F59E0B" />
+                <rect x="29" y="18" width="8" height="8" rx="2" fill="#FFFFFF" opacity="0.95" />
+                <rect x="18" y="7" width="8" height="8" rx="2" fill="#FFFFFF" opacity="0.82" />
+                <rect x="18" y="29" width="8" height="8" rx="2" fill="#14B8A6" />
+              </svg>
+              <div className="min-w-0">
+                <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
+                  تقاطع الألغاز
+                </h1>
+                <p className="truncate text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs">
+                  ألغاز حسابية ذهنية · متقاطعة أفقيًا ورأسيًا
+                </p>
+              </div>
             </div>
-          </div>
-        </header>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <PWAInstallButton />
+              <div ref={settingsContainerRef} className="relative">
+                <button
+                  type="button"
+                  data-testid="settings-btn"
+                  onClick={toggleSettingsMenu}
+                  aria-label="الإعدادات"
+                  aria-expanded={settingsOpen}
+                  aria-haspopup="menu"
+                  className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border transition ${
+                    settingsOpen
+                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/70 dark:text-indigo-300'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Settings className="h-5 w-5" />
+                </button>
+
+                {settingsOpen && (
+                  <div
+                    role="menu"
+                    aria-label="قائمة الإعدادات"
+                    data-settings-menu-open="true"
+                    className="absolute left-0 top-full z-40 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeSettingsMenu(false);
+                        onOpenStats();
+                      }}
+                      className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <BarChart3 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                        <span>الإحصائيات والسجل</span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={onToggleSound}
+                      className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        {soundEnabled ? (
+                          <Volume2 className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                        ) : (
+                          <VolumeX className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                        )}
+                        <span>الأصوات</span>
+                      </span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {soundEnabled ? 'مفعّلة' : 'مكتومة'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={onToggleTheme}
+                      className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        {isDark ? (
+                          <Sun className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                        ) : (
+                          <Moon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                        )}
+                        <span>المظهر</span>
+                      </span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {isDark ? 'داكن' : 'فاتح'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </header>
+        </div>
 
         {/* Main Responsive Two-Column Studio */}
         <main className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
@@ -263,7 +268,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
 
             {/* 4 Operations Grid */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-4 gap-2 sm:gap-3">
               {OPERATIONS.map((op) => {
                 const meta = OPERATION_META[op];
                 const active = selectedOperation === op;
@@ -274,16 +279,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     data-testid={`op-${op}`}
                     onClick={() => onSelectOperation(op)}
                     aria-pressed={active}
-                    className={`flex min-h-[82px] flex-col items-center justify-center gap-1.5 rounded-2xl border p-3 transition active:scale-[0.98] ${
+                    className={`flex min-h-[74px] sm:min-h-[82px] flex-col items-center justify-center gap-1 sm:gap-1.5 rounded-2xl border px-1.5 py-2.5 sm:p-3 transition active:scale-[0.98] ${
                       active
                         ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 shadow-xs dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300'
                         : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300 hover:bg-slate-100/80 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:border-slate-700'
                     }`}
                   >
-                    <span className="font-num text-2xl font-bold leading-none">
+                    <span className="font-num text-xl sm:text-2xl font-bold leading-none">
                       {meta.symbol}
                     </span>
-                    <span className="text-sm font-semibold whitespace-nowrap">{meta.labelAr}</span>
+                    <span className="text-xs sm:text-sm font-semibold whitespace-nowrap">
+                      {meta.labelAr}
+                    </span>
                   </button>
                 );
               })}

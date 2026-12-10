@@ -82,72 +82,87 @@ function transposeTemplate(t: TopologyTemplate, suffix: string, nameAr: string):
 }
 
 const BASE_TEMPLATES: TopologyTemplate[] = [
-  // === BEGINNER (2-3 equations, simple clean intersections) ===
-  buildTemplate('cross_plus', 'تقاطع متعامد', 'beginner', 'easy', [
-    { axis: 'H', row: 1, col: 0 },
+  // === BEGINNER (5 equations, 10-12 cells — full board coverage with gentle numbers & depth <= 3) ===
+  buildTemplate('dual_bridge_5', 'جسر مزدوج', 'beginner', 'easy', [
+    { axis: 'H', row: 0, col: 0 },
+    { axis: 'H', row: 2, col: 0 },
     { axis: 'V', row: 0, col: 1 },
+    { axis: 'H', row: 2, col: 2 },
+    { axis: 'V', row: 0, col: 4 },
   ]),
-  buildTemplate('corner_top_left', 'زاوية البداية', 'beginner', 'easy', [
+  buildTemplate('butterfly_cross', 'تقاطع الفراشة', 'beginner', 'easy', [
+    { axis: 'V', row: 0, col: 0 },
+    { axis: 'H', row: 2, col: 0 },
+    { axis: 'V', row: 1, col: 2 },
+    { axis: 'H', row: 2, col: 2 },
+    { axis: 'V', row: 0, col: 4 },
+  ]),
+  buildTemplate('double_t_5x5', 'شبكة المحورين', 'beginner', 'medium', [
+    { axis: 'H', row: 0, col: 1 },
+    { axis: 'V', row: 0, col: 2 },
+    { axis: 'H', row: 2, col: 0 },
+    { axis: 'H', row: 2, col: 2 },
+    { axis: 'V', row: 2, col: 2 },
+  ]),
+  buildTemplate('twin_steps_5', 'السلالم المتصلة', 'beginner', 'medium', [
     { axis: 'H', row: 0, col: 0 },
     { axis: 'V', row: 0, col: 0 },
-  ]),
-  buildTemplate('corner_result', 'زاوية النتيجة', 'beginner', 'easy', [
     { axis: 'H', row: 2, col: 0 },
     { axis: 'V', row: 0, col: 2 },
+    { axis: 'V', row: 2, col: 2 },
   ]),
-  buildTemplate('t_branch', 'تفرع ثلاثي', 'beginner', 'easy', [
-    { axis: 'H', row: 0, col: 0 },
-    { axis: 'V', row: 0, col: 1 },
+  buildTemplate('ribbon_5x5', 'الشريط المتشابك', 'beginner', 'medium', [
+    { axis: 'H', row: 0, col: 2 },
+    { axis: 'V', row: 0, col: 2 },
+    { axis: 'H', row: 2, col: 0 },
+    { axis: 'V', row: 2, col: 0 },
+    { axis: 'H', row: 4, col: 0 },
   ]),
-  buildTemplate('step_stair_3', 'الدرج الثلاثي', 'beginner', 'medium', [
+  buildTemplate('frame_branch_5', 'إطار متفرع', 'beginner', 'easy', [
+    { axis: 'V', row: 0, col: 0 },
     { axis: 'H', row: 0, col: 0 },
     { axis: 'V', row: 0, col: 2 },
     { axis: 'H', row: 2, col: 2 },
+    { axis: 'V', row: 0, col: 4 },
   ]),
 
-  // === EASY (3-4 equations, chains & bridges) ===
-  buildTemplate('chain_cross', 'سلسلة متقاطعة', 'easy', 'medium', [
-    { axis: 'H', row: 1, col: 0 },
-    { axis: 'H', row: 1, col: 2 },
-    { axis: 'V', row: 0, col: 2 },
-  ]),
-  buildTemplate('bridge_h', 'جسر أفقي', 'easy', 'medium', [
-    { axis: 'H', row: 0, col: 0 },
-    { axis: 'H', row: 2, col: 0 },
-    { axis: 'V', row: 0, col: 1 },
-  ]),
-  buildTemplate('wing_double', 'جناح مزدوج', 'easy', 'medium', [
-    { axis: 'H', row: 0, col: 0 },
-    { axis: 'V', row: 0, col: 0 },
-    { axis: 'V', row: 0, col: 2 },
-  ]),
-  buildTemplate('zigzag_4', 'مسار متعرج', 'easy', 'hard', [
-    { axis: 'H', row: 0, col: 0 },
-    { axis: 'V', row: 0, col: 2 },
-    { axis: 'H', row: 2, col: 2 },
-    { axis: 'V', row: 2, col: 4 },
-  ]),
-
-  // === MEDIUM (4-6 equations, closed loops & twin chains) ===
-  buildTemplate('closed_loop_3x3', 'حلقة مغلقة', 'medium', 'hard', [
-    { axis: 'H', row: 0, col: 0 },
-    { axis: 'H', row: 2, col: 0 },
-    { axis: 'V', row: 0, col: 0 },
-    { axis: 'V', row: 0, col: 2 },
-  ]),
-  buildTemplate('twin_pillar_chain', 'عمودان وسلسلة', 'medium', 'hard', [
+  // === EASY (5-6 equations, 11-14 cells — broader bridges & loops) ===
+  buildTemplate('twin_pillar_chain', 'عمودان وسلسلة', 'easy', 'medium', [
     { axis: 'H', row: 1, col: 0 },
     { axis: 'H', row: 1, col: 2 },
     { axis: 'V', row: 0, col: 1 },
     { axis: 'V', row: 0, col: 3 },
-  ]),
-  buildTemplate('hashtag_grid', 'شبكة متقاطعة', 'medium', 'hard', [
-    { axis: 'H', row: 1, col: 0 },
     { axis: 'H', row: 2, col: 1 },
-    { axis: 'V', row: 0, col: 1 },
-    { axis: 'V', row: 1, col: 2 },
+    { axis: 'V', row: 2, col: 2 },
   ]),
+  buildTemplate('zigzag_5', 'مسار متعرج', 'easy', 'hard', [
+    { axis: 'H', row: 0, col: 0 },
+    { axis: 'V', row: 0, col: 2 },
+    { axis: 'H', row: 2, col: 2 },
+    { axis: 'V', row: 2, col: 4 },
+    { axis: 'H', row: 4, col: 2 },
+  ]),
+  buildTemplate('bridge_wing_6', 'جسر الأجنحة', 'easy', 'medium', [
+    { axis: 'H', row: 0, col: 0 },
+    { axis: 'H', row: 0, col: 2 },
+    { axis: 'V', row: 0, col: 0 },
+    { axis: 'V', row: 0, col: 2 },
+    { axis: 'V', row: 0, col: 4 },
+    { axis: 'H', row: 2, col: 2 },
+  ]),
+  buildTemplate('hashtag_grid', 'شبكة متقاطعة', 'easy', 'hard', [
+    { axis: 'H', row: 1, col: 0 },
+    { axis: 'H', row: 1, col: 2 },
+    { axis: 'H', row: 3, col: 0 },
+    { axis: 'H', row: 3, col: 2 },
+    { axis: 'V', row: 0, col: 1 },
+    { axis: 'V', row: 2, col: 1 },
+    { axis: 'V', row: 1, col: 3 },
+  ]),
+
+  // === MEDIUM (6-7 equations, 12-16 cells — closed loops & twin chains) ===
   buildTemplate('ladder_5', 'سلم المعادلات', 'medium', 'hard', [
+    { axis: 'H', row: 0, col: 0 },
     { axis: 'V', row: 0, col: 0 },
     { axis: 'V', row: 2, col: 0 },
     { axis: 'V', row: 0, col: 2 },
@@ -160,10 +175,11 @@ const BASE_TEMPLATES: TopologyTemplate[] = [
     { axis: 'V', row: 0, col: 0 },
     { axis: 'V', row: 0, col: 2 },
     { axis: 'H', row: 2, col: 2 },
+    { axis: 'V', row: 0, col: 4 },
   ]),
 
   // === HARD (6-8 equations, coupled multi-loops) ===
-  buildTemplate('figure_eight_h', 'عقدة مزدوجة', 'hard', 'expert', [
+  buildTemplate('figure_eight_h', 'عقدة مزدوجة', 'medium', 'expert', [
     { axis: 'H', row: 0, col: 0 },
     { axis: 'H', row: 0, col: 2 },
     { axis: 'H', row: 2, col: 0 },
@@ -197,7 +213,7 @@ const BASE_TEMPLATES: TopologyTemplate[] = [
     { axis: 'H', row: 2, col: 0 },
   ]),
 
-  // === EXPERT (8-10 equations, full coupled lattices) ===
+  // === EXPERT (8-12 equations, full coupled lattices) ===
   buildTemplate('grand_lattice_3x3', 'الشبكة الكبرى', 'expert', 'expert', [
     { axis: 'H', row: 0, col: 0 },
     { axis: 'H', row: 0, col: 2 },
@@ -212,7 +228,7 @@ const BASE_TEMPLATES: TopologyTemplate[] = [
     { axis: 'V', row: 0, col: 4 },
     { axis: 'V', row: 2, col: 4 },
   ]),
-  buildTemplate('nexus_weave', 'نسيج المحاور', 'expert', 'expert', [
+  buildTemplate('nexus_weave', 'نسيج المحاور', 'hard', 'expert', [
     { axis: 'H', row: 0, col: 0 },
     { axis: 'H', row: 2, col: 0 },
     { axis: 'H', row: 2, col: 2 },
@@ -222,7 +238,7 @@ const BASE_TEMPLATES: TopologyTemplate[] = [
     { axis: 'V', row: 2, col: 2 },
     { axis: 'V', row: 2, col: 4 },
   ]),
-  buildTemplate('fortress_8', 'الحصن الحسابي', 'expert', 'expert', [
+  buildTemplate('fortress_8', 'الحصن الحسابي', 'hard', 'expert', [
     { axis: 'H', row: 1, col: 0 },
     { axis: 'H', row: 1, col: 2 },
     { axis: 'H', row: 3, col: 0 },
@@ -246,13 +262,16 @@ const BASE_TEMPLATES: TopologyTemplate[] = [
 
 // Add transposed geometric counterparts for asymmetric shapes so players see rich visual variety
 const TRANSPOSED_IDS: Array<[string, string]> = [
-  ['t_branch', 'تفرع عمودي'],
-  ['step_stair_3', 'الدرج الصاعد'],
-  ['chain_cross', 'سلسلة عمودية'],
-  ['bridge_h', 'جسر عمودي'],
-  ['wing_double', 'جناح رأسي'],
-  ['zigzag_4', 'مسار رأسي متعرج'],
+  ['dual_bridge_5', 'جسر عمودي مزدوج'],
+  ['butterfly_cross', 'فراشة عمودية'],
+  ['double_t_5x5', 'محوران معكوسان'],
+  ['twin_steps_5', 'سلالم أفقية'],
+  ['ribbon_5x5', 'شريط صاعد'],
+  ['frame_branch_5', 'إطار رأسي متفرع'],
   ['twin_pillar_chain', 'صفان وسلسلة عمودية'],
+  ['zigzag_5', 'مسار رأسي متعرج'],
+  ['bridge_wing_6', 'أجنحة عمودية'],
+  ['hashtag_grid', 'شبكة رأسية متقاطعة'],
   ['ladder_5', 'سلم أفقي'],
   ['offset_dual_loop', 'حلقة رأسية متداخلة'],
   ['figure_eight_h', 'عقدة رأسية مزدوجة'],
