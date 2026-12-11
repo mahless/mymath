@@ -175,8 +175,10 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                     >
                       <div>
                         <p className="font-semibold text-slate-900 dark:text-slate-100">
-                          {OPERATION_META[res.operation].labelAr} ·{' '}
-                          {DIFFICULTY_META[res.difficulty].labelAr}
+                          {res.gameMode === 'sudoku'
+                            ? `سودوكو ${res.sudokuSize ?? 9}×${res.sudokuSize ?? 9}`
+                            : OPERATION_META[res.operation]?.labelAr ?? 'لغز'}{' '}
+                          · {DIFFICULTY_META[res.difficulty]?.labelAr ?? res.difficulty}
                           {res.isDaily ? ' · تحدي اليوم' : ''}
                         </p>
                         <p className="mt-0.5 text-slate-500 dark:text-slate-400 font-num">

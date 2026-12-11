@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GamePlayView } from './components/GamePlayView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { StatsModal } from './components/StatsModal';
+import { SudokuPlayView } from './components/SudokuPlayView';
 import { TitleScreen } from './components/TitleScreen';
 import {
   generateUniquePuzzle,
@@ -10,13 +11,22 @@ import {
 } from './engine/generator';
 import { DIFFICULTY_META, MAX_MISTAKES, calculatePuzzleScore } from './engine/scoring';
 import { evaluatePuzzleProgress } from './engine/solver';
+import {
+  SUDOKU_DIFFICULTY_CONFIGS,
+  calculateSudokuScore,
+  evaluateSudokuProgress,
+  generateSudokuPuzzle,
+} from './engine/sudoku';
 import type {
   CompletedGameResult,
   DifficultyLevel,
+  GameMode,
   OperationType,
   Puzzle,
   SavedGameState,
+  SavedSudokuState,
   SeenPuzzleRecord,
+  SudokuPuzzle,
   UserSettings,
 } from './engine/types';
 import {
@@ -24,15 +34,20 @@ import {
   clearAllHistory,
   clearSeenHistoryForTier,
   deleteActiveGame,
+  deleteActiveSudokuGame,
   getAllResults,
   getAllSeenRecords,
   getSeenContext,
+  getSeenSudokuContext,
   hasCompletedDaily,
   loadActiveGame,
+  loadActiveSudokuGame,
   loadSettings,
   markSeenPuzzleCompleted,
   recordSeenPuzzle,
+  recordSeenSudokuPuzzle,
   saveActiveGame,
+  saveActiveSudokuGame,
   saveCompletedResult,
   saveSettings,
 } from './storage/db';
@@ -47,14 +62,18 @@ type ScreenMode = 'title' | 'playing' | 'paused' | 'victory' | 'lost';
 
 export default function App() {
   const [screen, setScreen] = useState<ScreenMode>('title');
+  const [activeHomeTab, setActiveHomeTab] = useState<GameMode>('mathcross');
+  const [playingMode, setPlayingMode] = useState<GameMode>('mathcross');
   const [selectedOperation, setSelectedOperation] = useState<OperationType>('add');
   const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyLevel>('beginner');
+  const [selectedSudokuDifficulty, setSelectedSudokuDifficulty] =
+    useState<DifficultyLevel>('beginner');
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [isDark, setIsDark] = useState<boolean>(() =>
     typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
   );
 
-  // Active gameplay state
+  // Active Math Crossword gameplay state
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
   const [inputs, setInputs] = useState<Record<number, string>>({});
   const [hintedIndices, setHintedIndices] = useState<Set<number>>(new Set());
@@ -62,6 +81,16 @@ export default function App() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [hintsRemaining, setHintsRemaining] = useState(3);
   const [mistakes, setMistakes] = useState(0);
+
+  // Active Sudoku gameplay state
+  const [sudokuPuzzle, setSudokuPuzzle] = useState<SudokuPuzzle | null>(null);
+  const [sudokuInputs, setSudokuInputs] = useState<Record<number, number>>({});
+  const [sudokuHintedIndices, setSudokuHintedIndices] = useState<Set<number>>(new Set());
+  const [sudokuSelectedCellIndex, setSudokuSelectedCellIndex] = useState<number | null>(null);
+  const [sudokuElapsedSeconds, setSudokuElapsedSeconds] = useState(0);
+  const [sudokuHintsRemaining, setSudokuHintsRemaining] = useState(3);
+  const [sudokuMistakes, setSudokuMistakes] = useState(0);
+
   const [victorySummary, setVictorySummary] = useState<{
     score: number;
     accuracy: number;
@@ -70,6 +99,7 @@ export default function App() {
 
   // Persistence & metadata state
   const [savedGame, setSavedGame] = useState<SavedGameState | null>(null);
+  const [savedSudoku, setSavedSudoku] = useState<SavedSudokuState | null>(null);
   const [results, setResults] = useState<CompletedGameResult[]>([]);
   const [seenRecords, setSeenRecords] = useState<SeenPuzzleRecord[]>([]);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -83,6 +113,8 @@ export default function App() {
 
   const prevCompletedEqsRef = useRef<Set<string>>(new Set());
   const prevErrorEqsRef = useRef<Set<string>>(new Set());
+  const prevSudokuCompletedRowsRef = useRef<Set<number>>(new Set());
+  const prevSudokuCompletedColsRef = useRef<Set<number>>(new Set());
 
   const screenRef = useRef<ScreenMode>(screen);
   const statsOpenRef = useRef<boolean>(statsOpen);
@@ -244,13 +276,15 @@ export default function App() {
   }, []);
 
   const refreshLibraryData = useCallback(async () => {
-    const [active, allRes, allSeen, dailyDone] = await Promise.all([
+    const [active, activeSudoku, allRes, allSeen, dailyDone] = await Promise.all([
       loadActiveGame('current'),
+      loadActiveSudokuGame(),
       getAllResults(),
       getAllSeenRecords(),
       hasCompletedDaily(todayStr),
     ]);
     setSavedGame(active);
+    setSavedSudoku(activeSudoku);
     setResults(allRes);
     setSeenRecords(allSeen);
     setDailyCompletedResult(dailyDone);
@@ -286,8 +320,26 @@ export default function App() {
     [seenRecords, selectedOperation, selectedDifficulty]
   );
 
+  const seenSudokuInTier = useMemo(
+    () =>
+      seenRecords.filter(
+        (r) => (r.operation as string) === 'sudoku' && r.difficulty === selectedSudokuDifficulty
+      ).length,
+    [seenRecords, selectedSudokuDifficulty]
+  );
+
   const findFirstEmptyCell = (p: Puzzle, curInputs: Record<number, string>): number | null => {
     const empty = p.cells.find((c) => !c.given && (curInputs[c.index] ?? '') === '');
+    if (empty) return empty.index;
+    const firstEditable = p.cells.find((c) => !c.given);
+    return firstEditable ? firstEditable.index : null;
+  };
+
+  const findFirstEmptySudokuCell = (
+    p: SudokuPuzzle,
+    curInputs: Record<number, number>
+  ): number | null => {
+    const empty = p.cells.find((c) => !c.given && typeof curInputs[c.index] !== 'number');
     if (empty) return empty.index;
     const firstEditable = p.cells.find((c) => !c.given);
     return firstEditable ? firstEditable.index : null;
@@ -328,6 +380,7 @@ export default function App() {
       prevCompletedEqsRef.current = new Set();
       prevErrorEqsRef.current = new Set();
 
+      setPlayingMode('mathcross');
       setPuzzle(newPuzzle);
       setInputs({});
       setHintedIndices(new Set());
@@ -358,18 +411,73 @@ export default function App() {
     [pushHistoryLayer, refreshLibraryData, todayStr]
   );
 
-  // Live timer during 'playing'
+  const startNewSudoku = useCallback(
+    async (diff: DifficultyLevel) => {
+      const seenCtx = await getSeenSudokuContext(diff);
+      const newPuzzle = generateSudokuPuzzle({
+        difficulty: diff,
+        seenFingerprints: seenCtx.fingerprints,
+        seenPatterns: seenCtx.seenPatterns,
+        recentPatterns: seenCtx.recentPatterns,
+      });
+
+      await recordSeenSudokuPuzzle(newPuzzle);
+
+      const initialHints = SUDOKU_DIFFICULTY_CONFIGS[diff].hintAllowance;
+      const firstCell = findFirstEmptySudokuCell(newPuzzle, {});
+
+      prevSudokuCompletedRowsRef.current = new Set();
+      prevSudokuCompletedColsRef.current = new Set();
+
+      setPlayingMode('sudoku');
+      setSudokuPuzzle(newPuzzle);
+      setSudokuInputs({});
+      setSudokuHintedIndices(new Set());
+      setSudokuSelectedCellIndex(firstCell);
+      setSudokuElapsedSeconds(0);
+      setSudokuHintsRemaining(initialHints);
+      setSudokuMistakes(0);
+      setVictorySummary(null);
+      setScreen('playing');
+      pushHistoryLayer('playing', 2);
+
+      const snapshot: SavedSudokuState = {
+        id: 'current_sudoku',
+        puzzle: newPuzzle,
+        inputs: {},
+        hintedIndices: [],
+        elapsedSeconds: 0,
+        mistakes: 0,
+        hintsRemaining: initialHints,
+        updatedAt: Date.now(),
+      };
+      await saveActiveSudokuGame(snapshot);
+      void refreshLibraryData();
+    },
+    [pushHistoryLayer, refreshLibraryData]
+  );
+
+  // Live timer during Math Crossword 'playing'
   useEffect(() => {
-    if (screen !== 'playing' || !puzzle) return;
+    if (screen !== 'playing' || playingMode !== 'mathcross' || !puzzle) return;
     const timer = window.setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [screen, puzzle]);
+  }, [screen, playingMode, puzzle]);
 
-  // Persist active progress periodically & on inputs change
+  // Live timer during Sudoku 'playing'
   useEffect(() => {
-    if (!puzzle || screen !== 'playing' || puzzle.isDaily) return;
+    if (screen !== 'playing' || playingMode !== 'sudoku' || !sudokuPuzzle) return;
+    const timer = window.setInterval(() => {
+      setSudokuElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [screen, playingMode, sudokuPuzzle]);
+
+  // Persist active Math Crossword progress periodically & on inputs change
+  useEffect(() => {
+    if (!puzzle || screen !== 'playing' || playingMode !== 'mathcross' || puzzle.isDaily) return;
     const state: SavedGameState = {
       id: 'current',
       puzzle,
@@ -381,7 +489,32 @@ export default function App() {
       updatedAt: Date.now(),
     };
     void saveActiveGame(state);
-  }, [puzzle, inputs, hintedIndices, elapsedSeconds, mistakes, hintsRemaining, screen]);
+  }, [puzzle, inputs, hintedIndices, elapsedSeconds, mistakes, hintsRemaining, screen, playingMode]);
+
+  // Persist active Sudoku progress periodically & on inputs change
+  useEffect(() => {
+    if (!sudokuPuzzle || screen !== 'playing' || playingMode !== 'sudoku') return;
+    const state: SavedSudokuState = {
+      id: 'current_sudoku',
+      puzzle: sudokuPuzzle,
+      inputs: sudokuInputs,
+      hintedIndices: Array.from(sudokuHintedIndices),
+      elapsedSeconds: sudokuElapsedSeconds,
+      mistakes: sudokuMistakes,
+      hintsRemaining: sudokuHintsRemaining,
+      updatedAt: Date.now(),
+    };
+    void saveActiveSudokuGame(state);
+  }, [
+    sudokuPuzzle,
+    sudokuInputs,
+    sudokuHintedIndices,
+    sudokuElapsedSeconds,
+    sudokuMistakes,
+    sudokuHintsRemaining,
+    screen,
+    playingMode,
+  ]);
 
   const progress = useMemo(() => {
     if (!puzzle) {
@@ -396,6 +529,22 @@ export default function App() {
     }
     return evaluatePuzzleProgress(puzzle, inputs);
   }, [puzzle, inputs]);
+
+  const sudokuProgress = useMemo(() => {
+    if (!sudokuPuzzle) {
+      return {
+        allFilled: false,
+        allValid: false,
+        filledCount: 0,
+        totalCells: 0,
+        completedRows: new Set<number>(),
+        completedCols: new Set<number>(),
+        completedBoxes: new Set<number>(),
+        incorrectCellIndices: [],
+      };
+    }
+    return evaluateSudokuProgress(sudokuPuzzle, sudokuInputs);
+  }, [sudokuPuzzle, sudokuInputs]);
 
   // Handle equation feedback sounds + victory trigger
   const handleVictory = useCallback(
@@ -435,9 +584,52 @@ export default function App() {
     [refreshLibraryData, settings.soundEnabled]
   );
 
-  // Track newly completed or errored equations when inputs change
+  const handleSudokuVictory = useCallback(
+    async (
+      solvedPuzzle: SudokuPuzzle,
+      finalElapsed: number,
+      finalMistakes: number,
+      usedHints: number
+    ) => {
+      playVictorySound(settings.soundEnabled);
+      const { score, accuracy } = calculateSudokuScore({
+        puzzle: solvedPuzzle,
+        elapsedSeconds: finalElapsed,
+        mistakes: finalMistakes,
+        hintsUsed: usedHints,
+      });
+
+      setVictorySummary({ score, accuracy, elapsedSeconds: finalElapsed });
+      setScreen('victory');
+
+      await Promise.all([
+        markSeenPuzzleCompleted(solvedPuzzle.fingerprint),
+        saveCompletedResult({
+          puzzleFingerprint: solvedPuzzle.fingerprint,
+          operation: 'add',
+          gameMode: 'sudoku',
+          sudokuSize: solvedPuzzle.size,
+          difficulty: solvedPuzzle.difficulty,
+          topologyId: `sudoku_${solvedPuzzle.size}`,
+          isDaily: false,
+          elapsedSeconds: finalElapsed,
+          score,
+          accuracy,
+          hintsUsed: usedHints,
+          mistakes: finalMistakes,
+          completedAt: Date.now(),
+        }),
+        deleteActiveSudokuGame(),
+      ]);
+
+      await refreshLibraryData();
+    },
+    [refreshLibraryData, settings.soundEnabled]
+  );
+
+  // Track newly completed or errored equations when Math Crossword inputs change
   useEffect(() => {
-    if (!puzzle || screen !== 'playing') return;
+    if (!puzzle || screen !== 'playing' || playingMode !== 'mathcross') return;
 
     const currentValid = new Set<string>();
     const currentErrors = new Set<string>();
@@ -494,6 +686,7 @@ export default function App() {
   }, [
     puzzle,
     screen,
+    playingMode,
     progress,
     elapsedSeconds,
     mistakes,
@@ -502,6 +695,52 @@ export default function App() {
     settings.soundEnabled,
     handleVictory,
     refreshLibraryData,
+  ]);
+
+  // Track Sudoku completed rows/columns feedback and victory
+  useEffect(() => {
+    if (!sudokuPuzzle || screen !== 'playing' || playingMode !== 'sudoku') return;
+
+    let newlyCompletedLine = false;
+    for (const r of sudokuProgress.completedRows) {
+      if (!prevSudokuCompletedRowsRef.current.has(r)) {
+        newlyCompletedLine = true;
+        break;
+      }
+    }
+    if (!newlyCompletedLine) {
+      for (const c of sudokuProgress.completedCols) {
+        if (!prevSudokuCompletedColsRef.current.has(c)) {
+          newlyCompletedLine = true;
+          break;
+        }
+      }
+    }
+
+    prevSudokuCompletedRowsRef.current = new Set(sudokuProgress.completedRows);
+    prevSudokuCompletedColsRef.current = new Set(sudokuProgress.completedCols);
+
+    if (sudokuProgress.allFilled && sudokuProgress.allValid) {
+      const totalAllowedHints = SUDOKU_DIFFICULTY_CONFIGS[sudokuPuzzle.difficulty].hintAllowance;
+      const hintsUsed = Math.max(0, totalAllowedHints - sudokuHintsRemaining);
+      void handleSudokuVictory(sudokuPuzzle, sudokuElapsedSeconds, sudokuMistakes, hintsUsed);
+      return;
+    }
+
+    if (newlyCompletedLine && settings.instantVerify) {
+      playEquationSolvedSound(settings.soundEnabled);
+    }
+  }, [
+    sudokuPuzzle,
+    screen,
+    playingMode,
+    sudokuProgress,
+    sudokuElapsedSeconds,
+    sudokuMistakes,
+    sudokuHintsRemaining,
+    settings.instantVerify,
+    settings.soundEnabled,
+    handleSudokuVictory,
   ]);
 
   const handleDigit = useCallback(
@@ -581,6 +820,115 @@ export default function App() {
     setSelectedCellIndex(targetIdx);
   }, [puzzle, screen, hintsRemaining, selectedCellIndex, inputs, settings.soundEnabled]);
 
+  const handleSudokuDigit = useCallback(
+    (digit: string) => {
+      if (
+        !sudokuPuzzle ||
+        sudokuSelectedCellIndex === null ||
+        screen !== 'playing' ||
+        playingMode !== 'sudoku'
+      ) {
+        return;
+      }
+      const cell = sudokuPuzzle.cells[sudokuSelectedCellIndex];
+      if (!cell || cell.given) return;
+
+      const num = Number(digit);
+      if (!Number.isInteger(num) || num < 1 || num > sudokuPuzzle.size) return;
+      if (sudokuInputs[cell.index] === num) return;
+
+      setSudokuInputs((prev) => ({ ...prev, [cell.index]: num }));
+
+      if (num !== cell.solution) {
+        const nextMistakes = sudokuMistakes + 1;
+        setSudokuMistakes(nextMistakes);
+        playErrorSound(settings.soundEnabled);
+        if (nextMistakes >= MAX_MISTAKES) {
+          void deleteActiveSudokuGame().then(() => refreshLibraryData());
+          setScreen('lost');
+        }
+      } else {
+        playTapSound(settings.soundEnabled);
+      }
+    },
+    [
+      sudokuPuzzle,
+      sudokuSelectedCellIndex,
+      screen,
+      playingMode,
+      sudokuInputs,
+      sudokuMistakes,
+      settings.soundEnabled,
+      refreshLibraryData,
+    ]
+  );
+
+  const handleSudokuBackspace = useCallback(() => {
+    if (
+      !sudokuPuzzle ||
+      sudokuSelectedCellIndex === null ||
+      screen !== 'playing' ||
+      playingMode !== 'sudoku'
+    ) {
+      return;
+    }
+    const cell = sudokuPuzzle.cells[sudokuSelectedCellIndex];
+    if (!cell || cell.given) return;
+    if (typeof sudokuInputs[cell.index] !== 'number') return;
+
+    playTapSound(settings.soundEnabled);
+    setSudokuInputs((prev) => {
+      const next = { ...prev };
+      delete next[cell.index];
+      return next;
+    });
+  }, [sudokuPuzzle, sudokuSelectedCellIndex, screen, playingMode, sudokuInputs, settings.soundEnabled]);
+
+  const handleSudokuUseHint = useCallback(() => {
+    if (
+      !sudokuPuzzle ||
+      screen !== 'playing' ||
+      playingMode !== 'sudoku' ||
+      sudokuHintsRemaining <= 0
+    ) {
+      return;
+    }
+
+    let targetIdx: number | null = null;
+    if (sudokuSelectedCellIndex !== null) {
+      const sc = sudokuPuzzle.cells[sudokuSelectedCellIndex];
+      if (sc && !sc.given && sudokuInputs[sc.index] !== sc.solution) {
+        targetIdx = sc.index;
+      }
+    }
+    if (targetIdx === null) {
+      const candidate = sudokuPuzzle.cells.find(
+        (c) => !c.given && sudokuInputs[c.index] !== c.solution
+      );
+      if (candidate) targetIdx = candidate.index;
+    }
+    if (targetIdx === null) return;
+
+    const targetCell = sudokuPuzzle.cells[targetIdx];
+    playEquationSolvedSound(settings.soundEnabled);
+
+    setSudokuInputs((prev) => ({
+      ...prev,
+      [targetIdx!]: targetCell.solution,
+    }));
+    setSudokuHintedIndices((prev) => new Set(prev).add(targetIdx!));
+    setSudokuHintsRemaining((h) => Math.max(0, h - 1));
+    setSudokuSelectedCellIndex(targetIdx);
+  }, [
+    sudokuPuzzle,
+    screen,
+    playingMode,
+    sudokuHintsRemaining,
+    sudokuSelectedCellIndex,
+    sudokuInputs,
+    settings.soundEnabled,
+  ]);
+
   // Keyboard support (Desktop: digits, backspace, arrow navigation, Enter/Space on title, Escape/P pause)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -598,7 +946,11 @@ export default function App() {
           document.activeElement?.tagName !== 'BUTTON'
         ) {
           e.preventDefault();
-          void startNewPuzzle(selectedOperation, selectedDifficulty, false);
+          if (activeHomeTab === 'sudoku') {
+            void startNewSudoku(selectedSudokuDifficulty);
+          } else {
+            void startNewPuzzle(selectedOperation, selectedDifficulty, false);
+          }
         }
         return;
       }
@@ -615,7 +967,9 @@ export default function App() {
       if (screen === 'victory' || screen === 'lost') {
         if (e.key === 'Enter') {
           e.preventDefault();
-          if (puzzle) {
+          if (playingMode === 'sudoku' && sudokuPuzzle) {
+            void startNewSudoku(sudokuPuzzle.difficulty);
+          } else if (puzzle) {
             void startNewPuzzle(puzzle.operation, puzzle.difficulty, false);
           }
         } else if (e.key === 'Escape') {
@@ -627,7 +981,39 @@ export default function App() {
         return;
       }
 
-      if (screen !== 'playing' || !puzzle) return;
+      if (screen !== 'playing') return;
+
+      if (playingMode === 'sudoku' && sudokuPuzzle) {
+        if (e.key >= '1' && e.key <= String(sudokuPuzzle.size)) {
+          e.preventDefault();
+          handleSudokuDigit(e.key);
+        } else if (e.key === 'Backspace' || e.key === 'Delete') {
+          e.preventDefault();
+          handleSudokuBackspace();
+        } else if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+          e.preventDefault();
+          setScreen('paused');
+          pushHistoryLayer('paused', 3);
+        } else if (e.key.toLowerCase() === 'h') {
+          e.preventDefault();
+          handleSudokuUseHint();
+        } else if (
+          sudokuSelectedCellIndex !== null &&
+          ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
+        ) {
+          e.preventDefault();
+          const cur = sudokuPuzzle.cells[sudokuSelectedCellIndex];
+          if (!cur) return;
+          const dr = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+          const dc = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+          const nr = (cur.row + dr + sudokuPuzzle.size) % sudokuPuzzle.size;
+          const nc = (cur.col + dc + sudokuPuzzle.size) % sudokuPuzzle.size;
+          setSudokuSelectedCellIndex(nr * sudokuPuzzle.size + nc);
+        }
+        return;
+      }
+
+      if (!puzzle) return;
 
       if (e.key >= '0' && e.key <= '9') {
         e.preventDefault();
@@ -684,15 +1070,27 @@ export default function App() {
   }, [
     statsOpen,
     screen,
+    activeHomeTab,
+    playingMode,
     puzzle,
+    sudokuPuzzle,
     selectedCellIndex,
+    sudokuSelectedCellIndex,
     selectedOperation,
     selectedDifficulty,
+    selectedSudokuDifficulty,
     startNewPuzzle,
+    startNewSudoku,
     handleDigit,
     handleBackspace,
     handleClearCell,
     handleUseHint,
+    handleSudokuDigit,
+    handleSudokuBackspace,
+    handleSudokuUseHint,
+    pushHistoryLayer,
+    syncHistoryBackToDepth,
+    refreshLibraryData,
   ]);
 
   const handleToggleTheme = () => {
@@ -719,6 +1117,7 @@ export default function App() {
     if (!savedGame) return;
     prevCompletedEqsRef.current = new Set();
     prevErrorEqsRef.current = new Set();
+    setPlayingMode('mathcross');
     setPuzzle(savedGame.puzzle);
     setInputs(savedGame.inputs);
     setHintedIndices(new Set(savedGame.hintedIndices));
@@ -736,6 +1135,30 @@ export default function App() {
     setSavedGame(null);
   };
 
+  const handleResumeSudoku = () => {
+    if (!savedSudoku) return;
+    prevSudokuCompletedRowsRef.current = new Set();
+    prevSudokuCompletedColsRef.current = new Set();
+    setPlayingMode('sudoku');
+    setSudokuPuzzle(savedSudoku.puzzle);
+    setSudokuInputs(savedSudoku.inputs);
+    setSudokuHintedIndices(new Set(savedSudoku.hintedIndices));
+    setSudokuElapsedSeconds(savedSudoku.elapsedSeconds);
+    setSudokuMistakes(savedSudoku.mistakes);
+    setSudokuHintsRemaining(savedSudoku.hintsRemaining);
+    setSudokuSelectedCellIndex(
+      findFirstEmptySudokuCell(savedSudoku.puzzle, savedSudoku.inputs)
+    );
+    setVictorySummary(null);
+    setScreen('playing');
+    pushHistoryLayer('playing', 2);
+  };
+
+  const handleDiscardSavedSudoku = async () => {
+    await deleteActiveSudokuGame();
+    setSavedSudoku(null);
+  };
+
   const handleRestartPuzzle = () => {
     if (!puzzle) return;
     prevCompletedEqsRef.current = new Set();
@@ -746,6 +1169,19 @@ export default function App() {
     setMistakes(0);
     setHintsRemaining(DIFFICULTY_META[puzzle.difficulty].hintAllowance);
     setSelectedCellIndex(findFirstEmptyCell(puzzle, {}));
+    setScreen('playing');
+  };
+
+  const handleRestartSudoku = () => {
+    if (!sudokuPuzzle) return;
+    prevSudokuCompletedRowsRef.current = new Set();
+    prevSudokuCompletedColsRef.current = new Set();
+    setSudokuInputs({});
+    setSudokuHintedIndices(new Set());
+    setSudokuElapsedSeconds(0);
+    setSudokuMistakes(0);
+    setSudokuHintsRemaining(SUDOKU_DIFFICULTY_CONFIGS[sudokuPuzzle.difficulty].hintAllowance);
+    setSudokuSelectedCellIndex(findFirstEmptySudokuCell(sudokuPuzzle, {}));
     setScreen('playing');
   };
 
@@ -761,10 +1197,17 @@ export default function App() {
     await refreshLibraryData();
   };
 
+  const isTitleVisible =
+    screen === 'title' ||
+    (playingMode === 'mathcross' && !puzzle) ||
+    (playingMode === 'sudoku' && !sudokuPuzzle);
+
   return (
     <div className="min-h-screen w-full selection:bg-indigo-200 selection:text-indigo-900 dark:selection:bg-indigo-900 dark:selection:text-indigo-100">
-      {screen === 'title' || !puzzle ? (
+      {isTitleVisible ? (
         <TitleScreen
+          activeTab={activeHomeTab}
+          onSelectTab={(tab) => setActiveHomeTab(tab)}
           selectedOperation={selectedOperation}
           selectedDifficulty={selectedDifficulty}
           onSelectOperation={(op) => {
@@ -781,6 +1224,13 @@ export default function App() {
           }
           onResumeGame={handleResumeSaved}
           onDiscardSavedGame={() => void handleDiscardSaved()}
+          selectedSudokuDifficulty={selectedSudokuDifficulty}
+          onSelectSudokuDifficulty={(diff) => setSelectedSudokuDifficulty(diff)}
+          onStartNewSudoku={() => void startNewSudoku(selectedSudokuDifficulty)}
+          onResumeSudoku={handleResumeSudoku}
+          onDiscardSavedSudoku={() => void handleDiscardSavedSudoku()}
+          savedSudoku={savedSudoku}
+          seenSudokuInTier={seenSudokuInTier}
           onOpenStats={() => {
             setStatsOpen(true);
             pushHistoryLayer('stats', 2);
@@ -800,9 +1250,47 @@ export default function App() {
           soundEnabled={settings.soundEnabled}
           onToggleSound={handleToggleSound}
         />
+      ) : playingMode === 'sudoku' && sudokuPuzzle ? (
+        <SudokuPlayView
+          puzzle={sudokuPuzzle}
+          inputs={sudokuInputs}
+          selectedCellIndex={sudokuSelectedCellIndex}
+          hintedIndices={sudokuHintedIndices}
+          elapsedSeconds={sudokuElapsedSeconds}
+          hintsRemaining={sudokuHintsRemaining}
+          mistakes={sudokuMistakes}
+          instantVerify={settings.instantVerify}
+          progress={sudokuProgress}
+          gameStatus={screen as 'playing' | 'paused' | 'victory' | 'lost'}
+          victorySummary={victorySummary}
+          onSelectCell={(idx) => setSudokuSelectedCellIndex(idx)}
+          onDigit={handleSudokuDigit}
+          onBackspace={handleSudokuBackspace}
+          onClearCell={handleSudokuBackspace}
+          onUseHint={handleSudokuUseHint}
+          onToggleInstantVerify={handleToggleInstantVerify}
+          onPause={() => {
+            setScreen('paused');
+            pushHistoryLayer('paused', 3);
+          }}
+          onResume={() => {
+            setScreen('playing');
+            syncHistoryBackToDepth(2);
+          }}
+          onRestartPuzzle={() => {
+            handleRestartSudoku();
+            syncHistoryBackToDepth(2);
+          }}
+          onNextPuzzle={() => void startNewSudoku(sudokuPuzzle.difficulty)}
+          onExitToTitle={() => {
+            setScreen('title');
+            syncHistoryBackToDepth(1);
+            void refreshLibraryData();
+          }}
+        />
       ) : (
         <GamePlayView
-          puzzle={puzzle}
+          puzzle={puzzle!}
           inputs={inputs}
           selectedCellIndex={selectedCellIndex}
           hintedIndices={hintedIndices}
@@ -811,7 +1299,7 @@ export default function App() {
           mistakes={mistakes}
           instantVerify={settings.instantVerify}
           progress={progress}
-          gameStatus={screen}
+          gameStatus={screen as 'playing' | 'paused' | 'victory' | 'lost'}
           victorySummary={victorySummary}
           onSelectCell={(idx) => setSelectedCellIndex(idx)}
           onDigit={handleDigit}
@@ -832,7 +1320,7 @@ export default function App() {
             syncHistoryBackToDepth(2);
           }}
           onNextPuzzle={() =>
-            void startNewPuzzle(puzzle.operation, puzzle.difficulty, false)
+            void startNewPuzzle(puzzle!.operation, puzzle!.difficulty, false)
           }
           onExitToTitle={() => {
             setScreen('title');

@@ -105,8 +105,55 @@ export interface SavedGameState {
   updatedAt: number;
 }
 
+export type GameMode = 'mathcross' | 'sudoku';
+
+export interface SudokuCell {
+  index: number;
+  row: number;
+  col: number;
+  box: number;
+  solution: number;
+  given: boolean;
+}
+
+export interface SudokuPuzzle {
+  id: string;
+  seed: number;
+  difficulty: DifficultyLevel;
+  size: 4 | 6 | 9;
+  boxRows: number;
+  boxCols: number;
+  cells: SudokuCell[];
+  fingerprint: string;
+  structuralSignature: string;
+}
+
+export interface SudokuProgressCheck {
+  allFilled: boolean;
+  allValid: boolean;
+  filledCount: number;
+  totalCells: number;
+  completedRows: ReadonlySet<number>;
+  completedCols: ReadonlySet<number>;
+  completedBoxes: ReadonlySet<number>;
+  incorrectCellIndices: number[];
+}
+
+export interface SavedSudokuState {
+  id: 'current_sudoku';
+  puzzle: SudokuPuzzle;
+  inputs: Record<number, number>;
+  hintedIndices: number[];
+  elapsedSeconds: number;
+  mistakes: number;
+  hintsRemaining: number;
+  updatedAt: number;
+}
+
 export interface CompletedGameResult {
   id?: number;
+  gameMode?: GameMode;
+  sudokuSize?: number;
   puzzleFingerprint: string;
   operation: OperationType;
   difficulty: DifficultyLevel;

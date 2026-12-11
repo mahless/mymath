@@ -4,7 +4,9 @@ import type {
   OperationType,
   Puzzle,
   SavedGameState,
+  SavedSudokuState,
   SeenPuzzleRecord,
+  SudokuPuzzle,
   UserSettings,
 } from '../engine/types';
 
@@ -270,7 +272,7 @@ export async function getAllResults(): Promise<CompletedGameResult[]> {
       .filter(
         (r) =>
           r &&
-          VALID_OPS.has(r.operation) &&
+          (VALID_OPS.has(r.operation) || r.gameMode === 'sudoku') &&
           VALID_DIFFS.has(r.difficulty) &&
           typeof r.completedAt === 'number'
       )
@@ -278,6 +280,118 @@ export async function getAllResults(): Promise<CompletedGameResult[]> {
   } catch {
     return [];
   }
+}
+
+function isValidSavedSudoku(state: unknown): state is SavedSudokuState {
+  if (!state || typeof state !== 'object') return false;
+  const s = state as SavedSudokuState;
+  const p = s.puzzle;
+  if (!p || typeof p !== 'object') return false;
+  if (!VALID_DIFFS.has(p.difficulty)) return false;
+  if (![4, 6, 9].includes(p.size) || !Array.isArray(p.cells) || p.cells.length !== p.size * p.size) {
+    return false;
+  }
+  if (!s.inputs || typeof s.inputs !== 'object') return false;
+  if (typeof s.mistakes === 'number' && s.mistakes >= 3) return false;
+  return true;
+}
+
+export async function saveActiveSudokuGame(state: SavedSudokuState): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readwrite');
+    tx.objectStore(STORES.ACTIVE).put(state);
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function loadActiveSudokuGame(): Promise<SavedSudokuState | null> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readonly');
+    const state = await reqToPromise<SavedSudokuState | undefined>(
+      tx.objectStore(STORES.ACTIVE).get('current_sudoku')
+    );
+    if (!state || !isValidSavedSudoku(state)) return null;
+    return state;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteActiveSudokuGame(): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readwrite');
+    tx.objectStore(STORES.ACTIVE).delete('current_sudoku');
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function recordSeenSudokuPuzzle(puzzle: SudokuPuzzle): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SEEN, 'readwrite');
+    const store = tx.objectStore(STORES.SEEN);
+    const existing = await reqToPromise<SeenPuzzleRecord | undefined>(store.get(puzzle.fingerprint));
+    if (!existing) {
+      const record: SeenPuzzleRecord = {
+        fingerprint: puzzle.fingerprint,
+        structuralSignature: puzzle.structuralSignature || `sudoku_${puzzle.size}`,
+        topologyId: `sudoku_${puzzle.size}`,
+        operation: 'sudoku' as unknown as OperationType,
+        difficulty: puzzle.difficulty,
+        viewedAt: Date.now(),
+        completed: false,
+      };
+      store.put(record);
+    }
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export interface SeenSudokuContext {
+  fingerprints: Set<string>;
+  seenPatterns: Set<string>;
+  recentPatterns: string[];
+}
+
+export async function getSeenSudokuContext(difficulty: DifficultyLevel): Promise<SeenSudokuContext> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SEEN, 'readonly');
+    const idx = tx.objectStore(STORES.SEEN).index('op_diff');
+    const records = await reqToPromise<SeenPuzzleRecord[]>(
+      idx.getAll(IDBKeyRange.only(['sudoku', difficulty]))
+    );
+    records.sort((a, b) => a.viewedAt - b.viewedAt);
+    const patternList = records
+      .map((r) => r.structuralSignature)
+      .filter((s) => typeof s === 'string' && !s.startsWith('sudoku_'));
+
+    return {
+      fingerprints: new Set(records.map((r) => r.fingerprint)),
+      seenPatterns: new Set(patternList),
+      recentPatterns: patternList,
+    };
+  } catch {
+    return {
+      fingerprints: new Set(),
+      seenPatterns: new Set(),
+      recentPatterns: [],
+    };
+  }
+}
+
+export async function getSeenSudokuFingerprints(difficulty: DifficultyLevel): Promise<Set<string>> {
+  const ctx = await getSeenSudokuContext(difficulty);
+  return ctx.fingerprints;
 }
 
 export async function clearAllHistory(): Promise<void> {
