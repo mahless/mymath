@@ -168,13 +168,15 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
               'absolute flex flex-col items-center justify-center rounded-2xl font-num font-bold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ';
 
             if (cell.given) {
-              tileClasses +=
-                'bg-slate-200 text-slate-800 border border-slate-300 dark:bg-slate-800 dark:text-slate-100 dark:border-slate-700 ';
+              if (isRelated) {
+                tileClasses +=
+                  'bg-indigo-100 text-slate-800 border border-indigo-300 dark:bg-indigo-950 dark:text-slate-100 dark:border-indigo-700 ';
+              } else {
+                tileClasses +=
+                  'bg-slate-100 text-slate-800 border border-slate-300/80 dark:bg-[#182235] dark:text-slate-100 dark:border-slate-700 ';
+              }
               if (isSelected) {
                 tileClasses += 'ring-2 ring-indigo-500 dark:ring-indigo-400 scale-[1.03] z-10 ';
-              } else if (isRelated) {
-                tileClasses +=
-                  'bg-indigo-100 border-indigo-300 dark:bg-indigo-950 dark:border-indigo-700 ';
               }
             } else {
               if (hasError) {

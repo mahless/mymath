@@ -139,7 +139,7 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
               } else if (cell.given) {
                 tileClasses += isRelated
                   ? 'bg-indigo-100/80 text-slate-900 border border-indigo-200 dark:bg-indigo-950/70 dark:text-slate-100 dark:border-indigo-800 '
-                  : 'bg-slate-200/95 text-slate-800 border border-slate-300/80 dark:bg-slate-800 dark:text-slate-100 dark:border-slate-700 ';
+                  : 'bg-slate-100 text-slate-800 border border-slate-300/80 dark:bg-[#182235] dark:text-slate-100 dark:border-slate-700 ';
               } else if (isRelated) {
                 tileClasses +=
                   'bg-indigo-50/85 text-indigo-800 border border-indigo-200/90 dark:bg-indigo-950/45 dark:text-indigo-200 dark:border-indigo-800/80 ';
