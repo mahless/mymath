@@ -5,6 +5,7 @@ import type {
   Puzzle,
   SavedGameState,
   SavedSudokuState,
+  SavedXOState,
   SeenPuzzleRecord,
   SudokuPuzzle,
   UserSettings,
@@ -272,7 +273,7 @@ export async function getAllResults(): Promise<CompletedGameResult[]> {
       .filter(
         (r) =>
           r &&
-          (VALID_OPS.has(r.operation) || r.gameMode === 'sudoku') &&
+          (VALID_OPS.has(r.operation) || r.gameMode === 'sudoku' || r.gameMode === 'xo') &&
           VALID_DIFFS.has(r.difficulty) &&
           typeof r.completedAt === 'number'
       )
@@ -326,6 +327,52 @@ export async function deleteActiveSudokuGame(): Promise<void> {
     const db = await openDB();
     const tx = db.transaction(STORES.ACTIVE, 'readwrite');
     tx.objectStore(STORES.ACTIVE).delete('current_sudoku');
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+function isValidSavedXO(state: unknown): state is SavedXOState {
+  if (!state || typeof state !== 'object') return false;
+  const s = state as SavedXOState;
+  if (!s.config || !s.game || !s.scoreboard) return false;
+  if (!Array.isArray(s.game.board) || (s.game.board.length !== 9 && s.game.board.length !== 16)) {
+    return false;
+  }
+  return true;
+}
+
+export async function saveActiveXOGame(state: SavedXOState): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readwrite');
+    tx.objectStore(STORES.ACTIVE).put(state);
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function loadActiveXOGame(): Promise<SavedXOState | null> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readonly');
+    const state = await reqToPromise<SavedXOState | undefined>(
+      tx.objectStore(STORES.ACTIVE).get('current_xo')
+    );
+    if (!state || !isValidSavedXO(state)) return null;
+    return state;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteActiveXOGame(): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readwrite');
+    tx.objectStore(STORES.ACTIVE).delete('current_xo');
     await txDone(tx);
   } catch {
     // ignore

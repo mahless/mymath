@@ -105,7 +105,52 @@ export interface SavedGameState {
   updatedAt: number;
 }
 
-export type GameMode = 'mathcross' | 'sudoku';
+export type GameMode = 'mathcross' | 'sudoku' | 'xo';
+
+export type XOMark = 'X' | 'O';
+export type XOMode = 'ai' | 'pvp';
+export type XOVariant = 'classic3' | 'infinity3' | 'classic4';
+export type XODifficulty = 'easy' | 'medium' | 'expert';
+export type XOSeriesFormat = 'open' | 'bo3' | 'bo5';
+
+export interface XOGameConfig {
+  mode: XOMode;
+  variant: XOVariant;
+  difficulty: XODifficulty;
+  playerMark: XOMark;
+  seriesFormat: XOSeriesFormat;
+}
+
+export interface XOBoardState {
+  variant: XOVariant;
+  size: 3 | 4;
+  winLength: 3 | 4;
+  board: (XOMark | null)[];
+  turn: XOMark;
+  xQueue: number[];
+  oQueue: number[];
+  moveHistory: { index: number; mark: XOMark; removedIndex: number | null }[];
+  winner: XOMark | 'draw' | null;
+  winningLine: number[] | null;
+  lastMoveIndex: number | null;
+}
+
+export interface XOScoreboard {
+  xWins: number;
+  oWins: number;
+  draws: number;
+  roundNumber: number;
+}
+
+export interface SavedXOState {
+  id: 'current_xo';
+  config: XOGameConfig;
+  game: XOBoardState;
+  scoreboard: XOScoreboard;
+  elapsedSeconds: number;
+  hintsUsed: number;
+  updatedAt: number;
+}
 
 export interface SudokuCell {
   index: number;
@@ -154,6 +199,8 @@ export interface CompletedGameResult {
   id?: number;
   gameMode?: GameMode;
   sudokuSize?: number;
+  xoVariant?: XOVariant;
+  xoOpponent?: XOMode;
   puzzleFingerprint: string;
   operation: OperationType;
   difficulty: DifficultyLevel;

@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   BarChart3,
+  Bot,
   Calculator,
   Calendar,
   Grid3x3,
@@ -9,6 +10,7 @@ import {
   RotateCcw,
   Settings,
   Sun,
+  Users,
   Volume2,
   VolumeX,
   WifiOff,
@@ -16,6 +18,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
 import { SUDOKU_DIFFICULTY_CONFIGS } from '../engine/sudoku';
+import { XO_DIFFICULTY_META, XO_SERIES_META, XO_VARIANT_META } from '../engine/xo';
 import type {
   CompletedGameResult,
   DifficultyLevel,
@@ -23,6 +26,13 @@ import type {
   OperationType,
   SavedGameState,
   SavedSudokuState,
+  SavedXOState,
+  XODifficulty,
+  XOGameConfig,
+  XOMark,
+  XOMode,
+  XOSeriesFormat,
+  XOVariant,
 } from '../engine/types';
 
 interface TitleScreenProps {
@@ -43,6 +53,12 @@ interface TitleScreenProps {
   onDiscardSavedSudoku: () => void;
   savedSudoku: SavedSudokuState | null;
   seenSudokuInTier: number;
+  xoConfig: XOGameConfig;
+  onChangeXOConfig: (next: XOGameConfig) => void;
+  onStartNewXO: () => void;
+  onResumeXO: () => void;
+  onDiscardSavedXO: () => void;
+  savedXO: SavedXOState | null;
   onOpenStats: () => void;
   onResetTierHistory: () => void;
   savedGame: SavedGameState | null;
@@ -83,6 +99,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onDiscardSavedSudoku,
   savedSudoku,
   seenSudokuInTier,
+  xoConfig,
+  onChangeXOConfig,
+  onStartNewXO,
+  onResumeXO,
+  onDiscardSavedXO,
+  savedXO,
   onOpenStats,
   onResetTierHistory,
   savedGame,
@@ -99,6 +121,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const opMeta = OPERATION_META[selectedOperation];
   const diffMeta = DIFFICULTY_META[selectedDifficulty];
   const sudokuCfg = SUDOKU_DIFFICULTY_CONFIGS[selectedSudokuDifficulty];
+  const xoVariantMeta = XO_VARIANT_META[xoConfig.variant];
+  const xoDiffMeta = XO_DIFFICULTY_META[xoConfig.difficulty];
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsContainerRef = useRef<HTMLDivElement | null>(null);
@@ -294,7 +318,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div
           role="tablist"
           aria-label="اختيار نمط اللعبة"
-          className="mb-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1.5 dark:border-slate-800 dark:bg-slate-800/80 sm:mb-6"
+          className="mb-5 grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1.5 dark:border-slate-800 dark:bg-slate-800/80 sm:mb-6"
         >
           <button
             type="button"
@@ -302,7 +326,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="tab-mathcross"
             aria-selected={activeTab === 'mathcross'}
             onClick={() => onSelectTab('mathcross')}
-            className={`flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold whitespace-nowrap transition sm:text-base ${
+            className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold whitespace-nowrap transition sm:gap-2 sm:px-4 sm:text-base ${
               activeTab === 'mathcross'
                 ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
                 : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -318,7 +342,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="tab-sudoku"
             aria-selected={activeTab === 'sudoku'}
             onClick={() => onSelectTab('sudoku')}
-            className={`flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold whitespace-nowrap transition sm:text-base ${
+            className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold whitespace-nowrap transition sm:gap-2 sm:px-4 sm:text-base ${
               activeTab === 'sudoku'
                 ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
                 : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -326,6 +350,30 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           >
             <Grid3x3 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>سودوكو</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            data-testid="tab-xo"
+            aria-selected={activeTab === 'xo'}
+            onClick={() => onSelectTab('xo')}
+            className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold whitespace-nowrap transition sm:gap-2 sm:px-4 sm:text-base ${
+              activeTab === 'xo'
+                ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
+                : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+            }`}
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
+              <path
+                d="M4 7L10 13M10 7L4 13"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+              <circle cx="17" cy="14" r="4" stroke="currentColor" strokeWidth="2.4" />
+            </svg>
+            <span dir="ltr">X.O</span>
           </button>
         </div>
 
@@ -568,7 +616,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </aside>
         </main>
-        ) : (
+        ) : activeTab === 'sudoku' ? (
         <main className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Primary Sudoku Setup Column */}
           <section
@@ -740,6 +788,275 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </li>
                 <li>
                   • لديك ثلاثة قلوب في كل لغز، وتنتهي الجولة بعد ثلاثة أخطاء.
+                </li>
+              </ul>
+            </div>
+          </aside>
+        </main>
+        ) : (
+        <main className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          {/* Primary X.O Setup Column */}
+          <section
+            aria-label="إعداد لعبة X.O"
+            className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-7 lg:col-span-7"
+          >
+            <div className="mb-5">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                لعبة X.O الذكية
+              </h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                اختر مواجهة الذكاء الاصطناعي أو التحدي الثنائي مع أنماط لعب حديثة.
+              </p>
+            </div>
+
+            {/* Opponent Mode (Matches Operation Buttons Style) */}
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: 'ai', label: 'ضد الذكاء الاصطناعي', Icon: Bot },
+                  { id: 'pvp', label: 'لاعب ضد لاعب', Icon: Users },
+                ] as { id: XOMode; label: string; Icon: typeof Bot }[]
+              ).map(({ id, label, Icon }) => {
+                const active = xoConfig.mode === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`xo-mode-${id}`}
+                    onClick={() => onChangeXOConfig({ ...xoConfig, mode: id })}
+                    aria-pressed={active}
+                    className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border bg-indigo-50/70 px-3 py-2 text-xs font-semibold transition active:scale-[0.98] dark:bg-indigo-950/60 sm:text-sm ${
+                      active
+                        ? 'border-indigo-600 text-indigo-700 shadow-xs dark:border-indigo-400 dark:text-indigo-300'
+                        : 'border-slate-200/90 text-slate-700 hover:border-indigo-300 dark:border-slate-800 dark:text-slate-200 dark:hover:border-indigo-700'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="whitespace-nowrap">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Variant Selector */}
+            <div className="mt-6">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">نوع الشبكة</h3>
+              <div
+                role="radiogroup"
+                aria-label="نوع شبكة X.O"
+                className="mt-3 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800/80"
+              >
+                {(['classic3', 'infinity3', 'classic4'] as XOVariant[]).map((variant) => {
+                  const meta = XO_VARIANT_META[variant];
+                  const active = xoConfig.variant === variant;
+                  return (
+                    <button
+                      key={variant}
+                      type="button"
+                      data-testid={`xo-variant-${variant}`}
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onChangeXOConfig({ ...xoConfig, variant })}
+                      className={`min-h-[44px] rounded-xl px-2 py-2 text-xs font-semibold transition whitespace-nowrap sm:text-sm ${
+                        active
+                          ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {meta.labelAr}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
+                {xoVariantMeta.labelAr} · {xoVariantMeta.subtitleAr}
+              </p>
+            </div>
+
+            {/* AI Difficulty + Player Mark */}
+            {xoConfig.mode === 'ai' && (
+              <div className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 dark:border-slate-800 sm:grid-cols-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    مستوى الذكاء الاصطناعي
+                  </h3>
+                  <div
+                    role="radiogroup"
+                    aria-label="مستوى الذكاء الاصطناعي"
+                    className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800/80"
+                  >
+                    {(['easy', 'medium', 'expert'] as XODifficulty[]).map((diff) => {
+                      const active = xoConfig.difficulty === diff;
+                      return (
+                        <button
+                          key={diff}
+                          type="button"
+                          data-testid={`xo-diff-${diff}`}
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => onChangeXOConfig({ ...xoConfig, difficulty: diff })}
+                          className={`min-h-[40px] rounded-xl px-2 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+                            active
+                              ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                          }`}
+                        >
+                          {XO_DIFFICULTY_META[diff].labelAr}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {xoDiffMeta.subtitleAr}
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    اختر رمزك
+                  </h3>
+                  <div
+                    role="radiogroup"
+                    aria-label="اختيار رمز اللاعب"
+                    className="mt-2.5 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800/80"
+                  >
+                    {(['X', 'O'] as XOMark[]).map((mark) => {
+                      const active = xoConfig.playerMark === mark;
+                      return (
+                        <button
+                          key={mark}
+                          type="button"
+                          data-testid={`xo-mark-${mark}`}
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => onChangeXOConfig({ ...xoConfig, playerMark: mark })}
+                          className={`min-h-[40px] rounded-xl px-2 py-1.5 text-xs font-bold transition whitespace-nowrap ${
+                            active
+                              ? mark === 'X'
+                                ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                                : 'bg-white text-rose-600 shadow-xs dark:bg-slate-900 dark:text-rose-300'
+                              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                          }`}
+                        >
+                          {mark === 'X' ? 'العب بـ X' : 'العب بـ O'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {xoConfig.playerMark === 'X' ? 'تبدأ النقلة الأولى' : 'يبدأ الذكاء أولًا'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Series Format */}
+            <div className="mt-5 border-t border-slate-100 pt-5 dark:border-slate-800">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">نظام الجولات</h3>
+              <div
+                role="radiogroup"
+                aria-label="نظام جولات X.O"
+                className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800/80"
+              >
+                {(['open', 'bo3', 'bo5'] as XOSeriesFormat[]).map((series) => {
+                  const active = xoConfig.seriesFormat === series;
+                  return (
+                    <button
+                      key={series}
+                      type="button"
+                      data-testid={`xo-series-${series}`}
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onChangeXOConfig({ ...xoConfig, seriesFormat: series })}
+                      className={`min-h-[40px] rounded-xl px-2 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+                        active
+                          ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {XO_SERIES_META[series].labelAr}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Primary Start X.O CTA */}
+            <div className="mt-6">
+              <button
+                type="button"
+                data-start="true"
+                data-testid="start-xo-btn"
+                onClick={onStartNewXO}
+                className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-2xl bg-indigo-600 px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.99] dark:bg-indigo-500 dark:hover:bg-indigo-600"
+              >
+                <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+                <span>ابدأ لعبة X.O</span>
+              </button>
+              <p className="mt-2.5 text-center text-xs text-slate-400 dark:text-slate-500">
+                اضغط Enter للبدء السريع · تحكم باللمس أو الأسهم ولوحة المفاتيح
+              </p>
+            </div>
+          </section>
+
+          {/* Secondary Column: Resume Saved X.O + Guide */}
+          <aside className="space-y-4 lg:col-span-5">
+            {savedXO && (
+              <div
+                data-testid="resume-xo-card"
+                className="rounded-3xl border border-indigo-200 bg-indigo-50/60 p-5 dark:border-indigo-800/60 dark:bg-indigo-950/30"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                      مباراة X.O قيد التقدم
+                    </p>
+                    <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-slate-100">
+                      {XO_VARIANT_META[savedXO.config.variant].labelAr} ·{' '}
+                      {savedXO.config.mode === 'ai'
+                        ? `ضد الذكاء (${XO_DIFFICULTY_META[savedXO.config.difficulty].labelAr})`
+                        : 'لاعب ضد لاعب'}
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 font-num">
+                      الجولة {savedXO.scoreboard.roundNumber} · X {savedXO.scoreboard.xWins} -{' '}
+                      {savedXO.scoreboard.oWins} O · {formatDuration(savedXO.elapsedSeconds)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onDiscardSavedXO}
+                    aria-label="إلغاء مباراة X.O المحفوظة"
+                    className="min-h-[40px] rounded-xl px-2.5 text-xs font-medium text-slate-500 hover:bg-white/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                  >
+                    تجاهل
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  data-testid="resume-xo-btn"
+                  onClick={onResumeXO}
+                  className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+                >
+                  <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                  <span>استكمال المباراة</span>
+                </button>
+              </div>
+            )}
+
+            <div className="rounded-3xl border border-slate-200/80 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/60">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                مميزات لعبة X.O
+              </h3>
+              <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                <li>
+                  • وضع <strong>لا نهائي 3×3</strong> يمنع التعادل نهائيًا عبر اختفاء أقدم قطعة عند
+                  وضع الرابعة.
+                </li>
+                <li>
+                  • وضع <strong>استراتيجي 4×4</strong> يرفع التحدي لتكوين 4 رموز متتالية.
+                </li>
+                <li>
+                  • ميزة الاقتراح الذكي والتراجع الفوري، مع تمييز خط الفوز باللون الأخضر الخفيف.
                 </li>
               </ul>
             </div>

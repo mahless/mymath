@@ -1,6 +1,7 @@
 import { ChevronDown, Trash2, X } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
+import { XO_VARIANT_META } from '../engine/xo';
 import type { CompletedGameResult, SeenPuzzleRecord } from '../engine/types';
 
 interface StatsModalProps {
@@ -175,10 +176,19 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                     >
                       <div>
                         <p className="font-semibold text-slate-900 dark:text-slate-100">
-                          {res.gameMode === 'sudoku'
-                            ? `سودوكو ${res.sudokuSize ?? 9}×${res.sudokuSize ?? 9}`
-                            : OPERATION_META[res.operation]?.labelAr ?? 'لغز'}{' '}
-                          · {DIFFICULTY_META[res.difficulty]?.labelAr ?? res.difficulty}
+                          {res.gameMode === 'xo'
+                            ? `X.O · ${
+                                res.xoVariant
+                                  ? XO_VARIANT_META[res.xoVariant]?.labelAr
+                                  : 'كلاسيك 3×3'
+                              }`
+                            : res.gameMode === 'sudoku'
+                              ? `سودوكو ${res.sudokuSize ?? 9}×${res.sudokuSize ?? 9}`
+                              : OPERATION_META[res.operation]?.labelAr ?? 'لغز'}{' '}
+                          ·{' '}
+                          {res.gameMode === 'xo' && res.xoOpponent === 'pvp'
+                            ? 'لاعبان'
+                            : DIFFICULTY_META[res.difficulty]?.labelAr ?? res.difficulty}
                           {res.isDaily ? ' · تحدي اليوم' : ''}
                         </p>
                         <p className="mt-0.5 text-slate-500 dark:text-slate-400 font-num">

@@ -5,6 +5,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { StatsModal } from './components/StatsModal';
 import { SudokuPlayView } from './components/SudokuPlayView';
 import { TitleScreen } from './components/TitleScreen';
+import { XOPlayView } from './components/XOPlayView';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
   generateUniquePuzzle,
@@ -19,6 +20,17 @@ import {
   evaluateSudokuProgress,
   generateSudokuPuzzle,
 } from './engine/sudoku';
+import {
+  XO_DIFFICULTY_META,
+  applyXOMove,
+  calculateXOScore,
+  chooseAIMove,
+  createInitialScoreboard,
+  createInitialXOBoard,
+  getBestHintMove,
+  getSeriesWinner,
+  undoLastXOMove,
+} from './engine/xo';
 import type {
   CompletedGameResult,
   DifficultyLevel,
@@ -27,9 +39,13 @@ import type {
   Puzzle,
   SavedGameState,
   SavedSudokuState,
+  SavedXOState,
   SeenPuzzleRecord,
   SudokuPuzzle,
   UserSettings,
+  XOBoardState,
+  XOGameConfig,
+  XOScoreboard,
 } from './engine/types';
 import {
   DEFAULT_SETTINGS,
@@ -37,6 +53,7 @@ import {
   clearSeenHistoryForTier,
   deleteActiveGame,
   deleteActiveSudokuGame,
+  deleteActiveXOGame,
   getAllResults,
   getAllSeenRecords,
   getSeenContext,
@@ -44,12 +61,14 @@ import {
   hasCompletedDaily,
   loadActiveGame,
   loadActiveSudokuGame,
+  loadActiveXOGame,
   loadSettings,
   markSeenPuzzleCompleted,
   recordSeenPuzzle,
   recordSeenSudokuPuzzle,
   saveActiveGame,
   saveActiveSudokuGame,
+  saveActiveXOGame,
   saveCompletedResult,
   saveSettings,
 } from './storage/db';
@@ -93,6 +112,21 @@ export default function App() {
   const [sudokuHintsRemaining, setSudokuHintsRemaining] = useState(3);
   const [sudokuMistakes, setSudokuMistakes] = useState(0);
 
+  // Active X.O gameplay state
+  const [xoConfig, setXOConfig] = useState<XOGameConfig>({
+    mode: 'ai',
+    variant: 'classic3',
+    difficulty: 'medium',
+    playerMark: 'X',
+    seriesFormat: 'bo3',
+  });
+  const [xoGame, setXOGame] = useState<XOBoardState | null>(null);
+  const [xoScoreboard, setXOScoreboard] = useState<XOScoreboard>(() => createInitialScoreboard());
+  const [xoElapsedSeconds, setXOElapsedSeconds] = useState(0);
+  const [xoHintsUsed, setXOHintsUsed] = useState(0);
+  const [xoHintedCell, setXOHintedCell] = useState<number | null>(null);
+  const [xoAIThinking, setXOAIThinking] = useState(false);
+
   const [victorySummary, setVictorySummary] = useState<{
     score: number;
     accuracy: number;
@@ -102,6 +136,7 @@ export default function App() {
   // Persistence & metadata state
   const [savedGame, setSavedGame] = useState<SavedGameState | null>(null);
   const [savedSudoku, setSavedSudoku] = useState<SavedSudokuState | null>(null);
+  const [savedXO, setSavedXO] = useState<SavedXOState | null>(null);
   const [results, setResults] = useState<CompletedGameResult[]>([]);
   const [seenRecords, setSeenRecords] = useState<SeenPuzzleRecord[]>([]);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -286,21 +321,23 @@ export default function App() {
   }, []);
 
   const refreshLibraryData = useCallback(async () => {
-    const [active, activeSudoku, allRes, allSeen, dailyDone] = await Promise.all([
+    const [active, activeSudoku, activeXO, allRes, allSeen, dailyDone] = await Promise.all([
       loadActiveGame('current'),
       loadActiveSudokuGame(),
+      loadActiveXOGame(),
       getAllResults(),
       getAllSeenRecords(),
       hasCompletedDaily(todayStr),
     ]);
     setSavedGame(active);
     setSavedSudoku(activeSudoku);
+    setSavedXO(activeXO);
     setResults(allRes);
     setSeenRecords(allSeen);
     setDailyCompletedResult(dailyDone);
   }, [todayStr]);
 
-  // Initial load from IndexedDB + ?autostart=1 support
+  // Initial load from IndexedDB + ?autostart=1 / ?autostart=xo support
   useEffect(() => {
     let cancelled = false;
     const init = async () => {
@@ -310,7 +347,9 @@ export default function App() {
       applyTheme(loadedSettings.theme);
       await refreshLibraryData();
 
-      if (window.location.search.includes('autostart=1')) {
+      if (window.location.search.includes('autostart=xo')) {
+        startNewXO();
+      } else if (window.location.search.includes('autostart=1')) {
         void startNewPuzzle('add', 'beginner', false);
       }
     };
@@ -467,6 +506,37 @@ export default function App() {
     [pushHistoryLayer, refreshLibraryData]
   );
 
+  const startNewXO = useCallback(
+    (overrideConfig?: XOGameConfig) => {
+      const cfg = overrideConfig ?? xoConfig;
+      const freshBoard = createInitialXOBoard(cfg.variant, 'X');
+      const freshScoreboard = createInitialScoreboard();
+
+      setPlayingMode('xo');
+      setXOGame(freshBoard);
+      setXOScoreboard(freshScoreboard);
+      setXOElapsedSeconds(0);
+      setXOHintsUsed(0);
+      setXOHintedCell(null);
+      setXOAIThinking(false);
+      setVictorySummary(null);
+      setScreen('playing');
+      pushHistoryLayer('playing', 2);
+
+      const snapshot: SavedXOState = {
+        id: 'current_xo',
+        config: cfg,
+        game: freshBoard,
+        scoreboard: freshScoreboard,
+        elapsedSeconds: 0,
+        hintsUsed: 0,
+        updatedAt: Date.now(),
+      };
+      void saveActiveXOGame(snapshot).then(() => refreshLibraryData());
+    },
+    [xoConfig, pushHistoryLayer, refreshLibraryData]
+  );
+
   // Live timer during Math Crossword 'playing'
   useEffect(() => {
     if (screen !== 'playing' || playingMode !== 'mathcross' || !puzzle) return;
@@ -484,6 +554,15 @@ export default function App() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [screen, playingMode, sudokuPuzzle]);
+
+  // Live timer during X.O 'playing'
+  useEffect(() => {
+    if (screen !== 'playing' || playingMode !== 'xo' || !xoGame || xoGame.winner !== null) return;
+    const timer = window.setInterval(() => {
+      setXOElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [screen, playingMode, xoGame]);
 
   // Persist active Math Crossword progress periodically & on inputs change
   useEffect(() => {
@@ -522,6 +601,30 @@ export default function App() {
     sudokuElapsedSeconds,
     sudokuMistakes,
     sudokuHintsRemaining,
+    screen,
+    playingMode,
+  ]);
+
+  // Persist active X.O progress unless series has ended
+  useEffect(() => {
+    if (!xoGame || playingMode !== 'xo' || (screen !== 'playing' && screen !== 'paused')) return;
+    if (getSeriesWinner(xoScoreboard, xoConfig.seriesFormat) !== null) return;
+    const state: SavedXOState = {
+      id: 'current_xo',
+      config: xoConfig,
+      game: xoGame,
+      scoreboard: xoScoreboard,
+      elapsedSeconds: xoElapsedSeconds,
+      hintsUsed: xoHintsUsed,
+      updatedAt: Date.now(),
+    };
+    void saveActiveXOGame(state);
+  }, [
+    xoGame,
+    xoConfig,
+    xoScoreboard,
+    xoElapsedSeconds,
+    xoHintsUsed,
     screen,
     playingMode,
   ]);
@@ -939,6 +1042,171 @@ export default function App() {
     settings.soundEnabled,
   ]);
 
+  const commitXOBoardTransition = useCallback(
+    (nextGame: XOBoardState) => {
+      setXOHintedCell(null);
+      setXOGame(nextGame);
+
+      if (nextGame.winner === null) {
+        playTapSound(settings.soundEnabled);
+        return;
+      }
+
+      const nextScoreboard: XOScoreboard = {
+        ...xoScoreboard,
+        xWins: xoScoreboard.xWins + (nextGame.winner === 'X' ? 1 : 0),
+        oWins: xoScoreboard.oWins + (nextGame.winner === 'O' ? 1 : 0),
+        draws: xoScoreboard.draws + (nextGame.winner === 'draw' ? 1 : 0),
+      };
+      setXOScoreboard(nextScoreboard);
+
+      if (nextGame.winner === 'draw') {
+        playEquationSolvedSound(settings.soundEnabled);
+      } else if (xoConfig.mode === 'pvp' || nextGame.winner === xoConfig.playerMark) {
+        playVictorySound(settings.soundEnabled);
+      } else {
+        playErrorSound(settings.soundEnabled);
+      }
+
+      const seriesWinner = getSeriesWinner(nextScoreboard, xoConfig.seriesFormat);
+      const shouldRecordRound =
+        seriesWinner !== null ||
+        (xoConfig.seriesFormat === 'open' && nextGame.winner !== 'draw');
+
+      if (seriesWinner !== null) {
+        void deleteActiveXOGame().then(() => refreshLibraryData());
+      }
+
+      if (shouldRecordRound) {
+        const didWin =
+          seriesWinner !== null
+            ? xoConfig.mode === 'pvp' || seriesWinner === xoConfig.playerMark
+            : xoConfig.mode === 'pvp' || nextGame.winner === xoConfig.playerMark;
+
+        const score = calculateXOScore({
+          config: xoConfig,
+          scoreboard: nextScoreboard,
+          elapsedSeconds: xoElapsedSeconds,
+          hintsUsed: xoHintsUsed,
+          didWin,
+        });
+
+        const accuracy = didWin ? 100 : 50;
+        void saveCompletedResult({
+          puzzleFingerprint: `xo_${xoConfig.variant}_${Date.now()}`,
+          operation: 'add',
+          gameMode: 'xo',
+          xoVariant: xoConfig.variant,
+          xoOpponent: xoConfig.mode,
+          difficulty:
+            xoConfig.mode === 'ai'
+              ? XO_DIFFICULTY_META[xoConfig.difficulty].mappedDifficulty
+              : 'medium',
+          topologyId: `xo_${xoConfig.variant}`,
+          isDaily: false,
+          elapsedSeconds: xoElapsedSeconds,
+          score,
+          accuracy,
+          hintsUsed: xoHintsUsed,
+          mistakes: 0,
+          completedAt: Date.now(),
+        }).then(() => refreshLibraryData());
+      }
+    },
+    [
+      settings.soundEnabled,
+      xoScoreboard,
+      xoConfig,
+      xoElapsedSeconds,
+      xoHintsUsed,
+      refreshLibraryData,
+    ]
+  );
+
+  // Automatic AI response on AI turn in X.O
+  useEffect(() => {
+    if (
+      playingMode !== 'xo' ||
+      screen !== 'playing' ||
+      !xoGame ||
+      xoGame.winner !== null ||
+      xoConfig.mode !== 'ai' ||
+      xoGame.turn === xoConfig.playerMark
+    ) {
+      setXOAIThinking(false);
+      return;
+    }
+
+    setXOAIThinking(true);
+    const timer = window.setTimeout(() => {
+      setXOAIThinking(false);
+      const aiMove = chooseAIMove(xoGame, xoConfig.difficulty);
+      if (aiMove !== null) {
+        commitXOBoardTransition(applyXOMove(xoGame, aiMove));
+      }
+    }, 380);
+
+    return () => window.clearTimeout(timer);
+  }, [playingMode, screen, xoGame, xoConfig, commitXOBoardTransition]);
+
+  const handleXOCellClick = useCallback(
+    (index: number) => {
+      if (
+        playingMode !== 'xo' ||
+        screen !== 'playing' ||
+        !xoGame ||
+        xoGame.winner !== null ||
+        xoAIThinking
+      ) {
+        return;
+      }
+      if (xoConfig.mode === 'ai' && xoGame.turn !== xoConfig.playerMark) return;
+      if (xoGame.board[index] !== null) return;
+
+      const next = applyXOMove(xoGame, index);
+      commitXOBoardTransition(next);
+    },
+    [playingMode, screen, xoGame, xoAIThinking, xoConfig, commitXOBoardTransition]
+  );
+
+  const handleXOUndo = useCallback(() => {
+    if (!xoGame || xoGame.winner !== null || xoAIThinking || screen !== 'playing') return;
+    const steps = xoConfig.mode === 'ai' ? 2 : 1;
+    const undone = undoLastXOMove(xoGame, steps);
+    if (undone !== xoGame) {
+      playTapSound(settings.soundEnabled);
+      setXOHintedCell(null);
+      setXOGame(undone);
+    }
+  }, [xoGame, xoAIThinking, screen, xoConfig.mode, settings.soundEnabled]);
+
+  const handleXOHint = useCallback(() => {
+    if (!xoGame || xoGame.winner !== null || xoAIThinking || screen !== 'playing') return;
+    if (xoConfig.mode === 'ai' && xoGame.turn !== xoConfig.playerMark) return;
+    const best = getBestHintMove(xoGame);
+    if (best !== null) {
+      playEquationSolvedSound(settings.soundEnabled);
+      setXOHintedCell(best);
+      setXOHintsUsed((h) => h + 1);
+    }
+  }, [xoGame, xoAIThinking, screen, xoConfig, settings.soundEnabled]);
+
+  const handleXONextRound = useCallback(() => {
+    setXOHintedCell(null);
+    setXOAIThinking(false);
+    setXOGame(createInitialXOBoard(xoConfig.variant, 'X'));
+    setXOScoreboard((prev) => ({ ...prev, roundNumber: prev.roundNumber + 1 }));
+    playTapSound(settings.soundEnabled);
+  }, [xoConfig.variant, settings.soundEnabled]);
+
+  const handleXORestartRound = useCallback(() => {
+    setXOHintedCell(null);
+    setXOAIThinking(false);
+    setXOGame(createInitialXOBoard(xoConfig.variant, 'X'));
+    setScreen('playing');
+    playTapSound(settings.soundEnabled);
+  }, [xoConfig.variant, settings.soundEnabled]);
+
   // Keyboard support (Desktop: digits, backspace, arrow navigation, Enter/Space on title, Escape/P pause)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -956,7 +1224,9 @@ export default function App() {
           document.activeElement?.tagName !== 'BUTTON'
         ) {
           e.preventDefault();
-          if (activeHomeTab === 'sudoku') {
+          if (activeHomeTab === 'xo') {
+            startNewXO();
+          } else if (activeHomeTab === 'sudoku') {
             void startNewSudoku(selectedSudokuDifficulty);
           } else {
             void startNewPuzzle(selectedOperation, selectedDifficulty, false);
@@ -992,6 +1262,21 @@ export default function App() {
       }
 
       if (screen !== 'playing') return;
+
+      if (playingMode === 'xo' && xoGame) {
+        if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+          e.preventDefault();
+          setScreen('paused');
+          pushHistoryLayer('paused', 3);
+        } else if (e.key.toLowerCase() === 'h') {
+          e.preventDefault();
+          handleXOHint();
+        } else if (e.key >= '1' && e.key <= '9' && xoGame.size === 3) {
+          e.preventDefault();
+          handleXOCellClick(Number(e.key) - 1);
+        }
+        return;
+      }
 
       if (playingMode === 'sudoku' && sudokuPuzzle) {
         if (e.key >= '1' && e.key <= String(sudokuPuzzle.size)) {
@@ -1089,8 +1374,10 @@ export default function App() {
     selectedOperation,
     selectedDifficulty,
     selectedSudokuDifficulty,
+    xoGame,
     startNewPuzzle,
     startNewSudoku,
+    startNewXO,
     handleDigit,
     handleBackspace,
     handleClearCell,
@@ -1098,6 +1385,8 @@ export default function App() {
     handleSudokuDigit,
     handleSudokuBackspace,
     handleSudokuUseHint,
+    handleXOCellClick,
+    handleXOHint,
     pushHistoryLayer,
     syncHistoryBackToDepth,
     refreshLibraryData,
@@ -1169,6 +1458,26 @@ export default function App() {
     setSavedSudoku(null);
   };
 
+  const handleResumeXO = () => {
+    if (!savedXO) return;
+    setPlayingMode('xo');
+    setXOConfig(savedXO.config);
+    setXOGame(savedXO.game);
+    setXOScoreboard(savedXO.scoreboard);
+    setXOElapsedSeconds(savedXO.elapsedSeconds);
+    setXOHintsUsed(savedXO.hintsUsed);
+    setXOHintedCell(null);
+    setXOAIThinking(false);
+    setVictorySummary(null);
+    setScreen('playing');
+    pushHistoryLayer('playing', 2);
+  };
+
+  const handleDiscardSavedXO = async () => {
+    await deleteActiveXOGame();
+    setSavedXO(null);
+  };
+
   const handleRestartPuzzle = () => {
     if (!puzzle) return;
     prevCompletedEqsRef.current = new Set();
@@ -1210,7 +1519,8 @@ export default function App() {
   const isTitleVisible =
     screen === 'title' ||
     (playingMode === 'mathcross' && !puzzle) ||
-    (playingMode === 'sudoku' && !sudokuPuzzle);
+    (playingMode === 'sudoku' && !sudokuPuzzle) ||
+    (playingMode === 'xo' && !xoGame);
 
   return (
     <div className="min-h-screen w-full selection:bg-indigo-200 selection:text-indigo-900 dark:selection:bg-indigo-900 dark:selection:text-indigo-100">
@@ -1241,6 +1551,12 @@ export default function App() {
           onDiscardSavedSudoku={() => void handleDiscardSavedSudoku()}
           savedSudoku={savedSudoku}
           seenSudokuInTier={seenSudokuInTier}
+          xoConfig={xoConfig}
+          onChangeXOConfig={(next) => setXOConfig(next)}
+          onStartNewXO={() => startNewXO()}
+          onResumeXO={handleResumeXO}
+          onDiscardSavedXO={() => void handleDiscardSavedXO()}
+          savedXO={savedXO}
           onOpenStats={() => {
             setStatsOpen(true);
             pushHistoryLayer('stats', 2);
@@ -1259,6 +1575,38 @@ export default function App() {
           onToggleTheme={handleToggleTheme}
           soundEnabled={settings.soundEnabled}
           onToggleSound={handleToggleSound}
+          showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
+          onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
+        />
+      ) : playingMode === 'xo' && xoGame ? (
+        <XOPlayView
+          config={xoConfig}
+          game={xoGame}
+          scoreboard={xoScoreboard}
+          elapsedSeconds={xoElapsedSeconds}
+          hintsUsed={xoHintsUsed}
+          hintedCellIndex={xoHintedCell}
+          isAIThinking={xoAIThinking}
+          gameStatus={screen === 'paused' ? 'paused' : screen === 'victory' ? 'victory' : 'playing'}
+          onSelectCell={handleXOCellClick}
+          onUndo={handleXOUndo}
+          onHint={handleXOHint}
+          onNextRound={handleXONextRound}
+          onRestartRound={handleXORestartRound}
+          onResetSeries={() => startNewXO()}
+          onPause={() => {
+            setScreen('paused');
+            pushHistoryLayer('paused', 3);
+          }}
+          onResume={() => {
+            setScreen('playing');
+            syncHistoryBackToDepth(2);
+          }}
+          onExitToTitle={() => {
+            setScreen('title');
+            syncHistoryBackToDepth(1);
+            void refreshLibraryData();
+          }}
           showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
           onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
         />
