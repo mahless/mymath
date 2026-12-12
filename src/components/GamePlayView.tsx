@@ -8,6 +8,7 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  WifiOff,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -44,6 +45,8 @@ interface GamePlayViewProps {
   onRestartPuzzle: () => void;
   onNextPuzzle: () => void;
   onExitToTitle: () => void;
+  showHeaderOfflineIcon?: boolean;
+  onShowOfflineBanner?: () => void;
 }
 
 export const GamePlayView: React.FC<GamePlayViewProps> = ({
@@ -69,6 +72,8 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
   onRestartPuzzle,
   onNextPuzzle,
   onExitToTitle,
+  showHeaderOfflineIcon = false,
+  onShowOfflineBanner,
 }) => {
   const opMeta = OPERATION_META[puzzle.operation];
   const diffMeta = DIFFICULTY_META[puzzle.difficulty];
@@ -189,6 +194,19 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
             >
               <Pause className="h-4 w-4" />
             </button>
+
+            {showHeaderOfflineIcon && (
+              <button
+                type="button"
+                data-testid="header-offline-icon"
+                onClick={onShowOfflineBanner}
+                title="وضع عدم الاتصال"
+                aria-label="وضع عدم الاتصال"
+                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-amber-300/80 bg-amber-50/90 text-amber-700 transition hover:bg-amber-100 dark:border-amber-600/50 dark:bg-amber-950/60 dark:text-amber-300 sm:min-h-[42px] sm:min-w-[42px]"
+              >
+                <WifiOff className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </header>
 

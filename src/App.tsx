@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GamePlayView } from './components/GamePlayView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { StatsModal } from './components/StatsModal';
 import { SudokuPlayView } from './components/SudokuPlayView';
 import { TitleScreen } from './components/TitleScreen';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
   generateUniquePuzzle,
   getDailyOperationAndDifficulty,
@@ -105,6 +107,14 @@ export default function App() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [exhaustedMessage, setExhaustedMessage] = useState<string | null>(null);
   const [exitToastVisible, setExitToastVisible] = useState(false);
+  const isOnline = useOnlineStatus();
+  const [offlineBannerDismissed, setOfflineBannerDismissed] = useState(false);
+
+  useEffect(() => {
+    if (isOnline) {
+      setOfflineBannerDismissed(false);
+    }
+  }, [isOnline]);
 
   const todayStr = useMemo(() => getTodayDateString(), []);
   const dailySetup = useMemo(() => getDailyOperationAndDifficulty(todayStr), [todayStr]);
@@ -1249,6 +1259,8 @@ export default function App() {
           onToggleTheme={handleToggleTheme}
           soundEnabled={settings.soundEnabled}
           onToggleSound={handleToggleSound}
+          showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
+          onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
         />
       ) : playingMode === 'sudoku' && sudokuPuzzle ? (
         <SudokuPlayView
@@ -1287,6 +1299,8 @@ export default function App() {
             syncHistoryBackToDepth(1);
             void refreshLibraryData();
           }}
+          showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
+          onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
         />
       ) : (
         <GamePlayView
@@ -1327,6 +1341,8 @@ export default function App() {
             syncHistoryBackToDepth(1);
             void refreshLibraryData();
           }}
+          showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
+          onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
         />
       )}
 
@@ -1352,7 +1368,14 @@ export default function App() {
         </div>
       )}
 
-      <OfflineIndicator />
+      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2.5 px-4">
+        {isTitleVisible && <PWAInstallButton />}
+        <OfflineIndicator
+          isOffline={!isOnline}
+          dismissed={offlineBannerDismissed}
+          onDismiss={() => setOfflineBannerDismissed(true)}
+        />
+      </div>
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   Sun,
   Volume2,
   VolumeX,
+  WifiOff,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
@@ -23,7 +24,6 @@ import type {
   SavedGameState,
   SavedSudokuState,
 } from '../engine/types';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface TitleScreenProps {
   activeTab: GameMode;
@@ -58,6 +58,8 @@ interface TitleScreenProps {
   onToggleTheme: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  showHeaderOfflineIcon?: boolean;
+  onShowOfflineBanner?: () => void;
 }
 
 const OPERATIONS: OperationType[] = ['add', 'sub', 'mul', 'div'];
@@ -91,6 +93,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onToggleTheme,
   soundEnabled,
   onToggleSound,
+  showHeaderOfflineIcon = false,
+  onShowOfflineBanner,
 }) => {
   const opMeta = OPERATION_META[selectedOperation];
   const diffMeta = DIFFICULTY_META[selectedDifficulty];
@@ -191,7 +195,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <PWAInstallButton />
+              {showHeaderOfflineIcon && (
+                <button
+                  type="button"
+                  data-testid="header-offline-icon"
+                  onClick={onShowOfflineBanner}
+                  title="وضع عدم الاتصال"
+                  aria-label="وضع عدم الاتصال"
+                  className="flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-amber-300/80 bg-amber-50/90 text-amber-700 transition hover:bg-amber-100 dark:border-amber-600/50 dark:bg-amber-950/60 dark:text-amber-300 sm:min-h-[50px] sm:min-w-[50px]"
+                >
+                  <WifiOff className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                </button>
+              )}
               <div ref={settingsContainerRef} className="relative">
                 <button
                   type="button"

@@ -8,6 +8,7 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  WifiOff,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { MAX_MISTAKES, formatDuration, getRemainingHearts } from '../engine/scoring';
@@ -39,6 +40,8 @@ interface SudokuPlayViewProps {
   onRestartPuzzle: () => void;
   onNextPuzzle: () => void;
   onExitToTitle: () => void;
+  showHeaderOfflineIcon?: boolean;
+  onShowOfflineBanner?: () => void;
 }
 
 export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
@@ -64,6 +67,8 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
   onRestartPuzzle,
   onNextPuzzle,
   onExitToTitle,
+  showHeaderOfflineIcon = false,
+  onShowOfflineBanner,
 }) => {
   const cfg = SUDOKU_DIFFICULTY_CONFIGS[puzzle.difficulty];
   const [showVictoryModal, setShowVictoryModal] = useState(false);
@@ -163,6 +168,19 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
             >
               <Pause className="h-4 w-4" />
             </button>
+
+            {showHeaderOfflineIcon && (
+              <button
+                type="button"
+                data-testid="header-offline-icon"
+                onClick={onShowOfflineBanner}
+                title="وضع عدم الاتصال"
+                aria-label="وضع عدم الاتصال"
+                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-amber-300/80 bg-amber-50/90 text-amber-700 transition hover:bg-amber-100 dark:border-amber-600/50 dark:bg-amber-950/60 dark:text-amber-300 sm:min-h-[42px] sm:min-w-[42px]"
+              >
+                <WifiOff className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </header>
 
