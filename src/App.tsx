@@ -1,3 +1,4 @@
+import { AlertTriangle, X } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GamePlayView } from './components/GamePlayView';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -90,9 +91,6 @@ export default function App() {
   const [selectedSudokuDifficulty, setSelectedSudokuDifficulty] =
     useState<DifficultyLevel>('beginner');
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
-  const [isDark, setIsDark] = useState<boolean>(() =>
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
-  );
 
   // Active Math Crossword gameplay state
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
@@ -125,6 +123,7 @@ export default function App() {
   const [xoElapsedSeconds, setXOElapsedSeconds] = useState(0);
   const [xoHintsUsed, setXOHintsUsed] = useState(0);
   const [xoHintedCell, setXOHintedCell] = useState<number | null>(null);
+  const [xoSelectedCellIndex, setXOSelectedCellIndex] = useState<number | null>(null);
   const [xoAIThinking, setXOAIThinking] = useState(false);
 
   const [victorySummary, setVictorySummary] = useState<{
@@ -142,6 +141,7 @@ export default function App() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [exhaustedMessage, setExhaustedMessage] = useState<string | null>(null);
   const [exitToastVisible, setExitToastVisible] = useState(false);
+  const [playerAlertVisible, setPlayerAlertVisible] = useState(false);
   const isOnline = useOnlineStatus();
   const [offlineBannerDismissed, setOfflineBannerDismissed] = useState(false);
 
@@ -312,13 +312,20 @@ export default function App() {
       window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     const dark = mode === 'dark' || (mode === 'system' && prefersDark);
     document.documentElement.classList.toggle('dark', dark);
-    setIsDark(dark);
     try {
       localStorage.setItem('mathcross_theme', mode);
     } catch {
       // ignore
     }
   }, []);
+
+  useEffect(() => {
+    if (settings.theme !== 'system' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onMediaChange = () => applyTheme('system');
+    mq.addEventListener('change', onMediaChange);
+    return () => mq.removeEventListener('change', onMediaChange);
+  }, [settings.theme, applyTheme]);
 
   const refreshLibraryData = useCallback(async () => {
     const [active, activeSudoku, activeXO, allRes, allSeen, dailyDone] = await Promise.all([
@@ -348,9 +355,9 @@ export default function App() {
       await refreshLibraryData();
 
       if (window.location.search.includes('autostart=xo')) {
-        startNewXO();
+        startNewXO(undefined, true);
       } else if (window.location.search.includes('autostart=1')) {
-        void startNewPuzzle('add', 'beginner', false);
+        void startNewPuzzle('add', 'beginner', false, true);
       }
     };
     void init();
@@ -377,6 +384,17 @@ export default function App() {
     [seenRecords, selectedSudokuDifficulty]
   );
 
+  const showPlayerRequiredAlert = useCallback(() => {
+    setPlayerAlertVisible(true);
+    playErrorSound(settings.soundEnabled);
+  }, [settings.soundEnabled]);
+
+  const ensurePlayerReady = useCallback(() => {
+    if (settings.playerName.trim().length > 0) return true;
+    showPlayerRequiredAlert();
+    return false;
+  }, [settings.playerName, showPlayerRequiredAlert]);
+
   const findFirstEmptyCell = (p: Puzzle, curInputs: Record<number, string>): number | null => {
     const empty = p.cells.find((c) => !c.given && (curInputs[c.index] ?? '') === '');
     if (empty) return empty.index;
@@ -395,7 +413,8 @@ export default function App() {
   };
 
   const startNewPuzzle = useCallback(
-    async (op: OperationType, diff: DifficultyLevel, isDaily: boolean) => {
+    async (op: OperationType, diff: DifficultyLevel, isDaily: boolean, skipNameCheck = false) => {
+      if (!skipNameCheck && !ensurePlayerReady()) return;
       setExhaustedMessage(null);
       const seenCtx = await getSeenContext(op, diff);
 
@@ -457,11 +476,12 @@ export default function App() {
 
       void refreshLibraryData();
     },
-    [pushHistoryLayer, refreshLibraryData, todayStr]
+    [ensurePlayerReady, pushHistoryLayer, refreshLibraryData, todayStr]
   );
 
   const startNewSudoku = useCallback(
     async (diff: DifficultyLevel) => {
+      if (!ensurePlayerReady()) return;
       const seenCtx = await getSeenSudokuContext(diff);
       const newPuzzle = generateSudokuPuzzle({
         difficulty: diff,
@@ -503,11 +523,12 @@ export default function App() {
       await saveActiveSudokuGame(snapshot);
       void refreshLibraryData();
     },
-    [pushHistoryLayer, refreshLibraryData]
+    [ensurePlayerReady, pushHistoryLayer, refreshLibraryData]
   );
 
   const startNewXO = useCallback(
-    (overrideConfig?: XOGameConfig) => {
+    (overrideConfig?: XOGameConfig, skipNameCheck = false) => {
+      if (!skipNameCheck && !ensurePlayerReady()) return;
       const cfg = overrideConfig ?? xoConfig;
       const freshBoard = createInitialXOBoard(cfg.variant, 'X');
       const freshScoreboard = createInitialScoreboard();
@@ -518,6 +539,7 @@ export default function App() {
       setXOElapsedSeconds(0);
       setXOHintsUsed(0);
       setXOHintedCell(null);
+      setXOSelectedCellIndex(null);
       setXOAIThinking(false);
       setVictorySummary(null);
       setScreen('playing');
@@ -534,7 +556,7 @@ export default function App() {
       };
       void saveActiveXOGame(snapshot).then(() => refreshLibraryData());
     },
-    [xoConfig, pushHistoryLayer, refreshLibraryData]
+    [ensurePlayerReady, xoConfig, pushHistoryLayer, refreshLibraryData]
   );
 
   // Live timer during Math Crossword 'playing'
@@ -678,6 +700,8 @@ export default function App() {
         saveCompletedResult({
           puzzleFingerprint: solvedPuzzle.fingerprint,
           operation: solvedPuzzle.operation,
+          gameMode: 'mathcross',
+          playerName: settings.playerName.trim() || undefined,
           difficulty: solvedPuzzle.difficulty,
           topologyId: solvedPuzzle.topologyId,
           isDaily: Boolean(solvedPuzzle.isDaily),
@@ -694,7 +718,7 @@ export default function App() {
 
       await refreshLibraryData();
     },
-    [refreshLibraryData, settings.soundEnabled]
+    [refreshLibraryData, settings.soundEnabled, settings.playerName]
   );
 
   const handleSudokuVictory = useCallback(
@@ -721,6 +745,7 @@ export default function App() {
           puzzleFingerprint: solvedPuzzle.fingerprint,
           operation: 'add',
           gameMode: 'sudoku',
+          playerName: settings.playerName.trim() || undefined,
           sudokuSize: solvedPuzzle.size,
           difficulty: solvedPuzzle.difficulty,
           topologyId: `sudoku_${solvedPuzzle.size}`,
@@ -737,7 +762,7 @@ export default function App() {
 
       await refreshLibraryData();
     },
-    [refreshLibraryData, settings.soundEnabled]
+    [refreshLibraryData, settings.soundEnabled, settings.playerName]
   );
 
   // Track newly completed or errored equations when Math Crossword inputs change
@@ -1096,6 +1121,7 @@ export default function App() {
           puzzleFingerprint: `xo_${xoConfig.variant}_${Date.now()}`,
           operation: 'add',
           gameMode: 'xo',
+          playerName: settings.playerName.trim() || undefined,
           xoVariant: xoConfig.variant,
           xoOpponent: xoConfig.mode,
           difficulty:
@@ -1115,6 +1141,7 @@ export default function App() {
     },
     [
       settings.soundEnabled,
+      settings.playerName,
       xoScoreboard,
       xoConfig,
       xoElapsedSeconds,
@@ -1163,6 +1190,7 @@ export default function App() {
       if (xoConfig.mode === 'ai' && xoGame.turn !== xoConfig.playerMark) return;
       if (xoGame.board[index] !== null) return;
 
+      setXOSelectedCellIndex(index);
       const next = applyXOMove(xoGame, index);
       commitXOBoardTransition(next);
     },
@@ -1193,6 +1221,7 @@ export default function App() {
 
   const handleXONextRound = useCallback(() => {
     setXOHintedCell(null);
+    setXOSelectedCellIndex(null);
     setXOAIThinking(false);
     setXOGame(createInitialXOBoard(xoConfig.variant, 'X'));
     setXOScoreboard((prev) => ({ ...prev, roundNumber: prev.roundNumber + 1 }));
@@ -1201,6 +1230,7 @@ export default function App() {
 
   const handleXORestartRound = useCallback(() => {
     setXOHintedCell(null);
+    setXOSelectedCellIndex(null);
     setXOAIThinking(false);
     setXOGame(createInitialXOBoard(xoConfig.variant, 'X'));
     setScreen('playing');
@@ -1219,9 +1249,11 @@ export default function App() {
       }
 
       if (screen === 'title') {
+        if (document.querySelector('[data-settings-menu-open="true"]')) return;
+        const activeTag = document.activeElement?.tagName ?? '';
         if (
           (e.key === 'Enter' || e.key === ' ') &&
-          document.activeElement?.tagName !== 'BUTTON'
+          !['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)
         ) {
           e.preventDefault();
           if (activeHomeTab === 'xo') {
@@ -1274,6 +1306,26 @@ export default function App() {
         } else if (e.key >= '1' && e.key <= '9' && xoGame.size === 3) {
           e.preventDefault();
           handleXOCellClick(Number(e.key) - 1);
+        } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          e.preventDefault();
+          if (xoSelectedCellIndex === null) {
+            setXOSelectedCellIndex(0);
+          } else {
+            const curRow = Math.floor(xoSelectedCellIndex / xoGame.size);
+            const curCol = xoSelectedCellIndex % xoGame.size;
+            const dr = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+            const dc = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+            const nr = (curRow + dr + xoGame.size) % xoGame.size;
+            const nc = (curCol + dc + xoGame.size) % xoGame.size;
+            setXOSelectedCellIndex(nr * xoGame.size + nc);
+          }
+        } else if (
+          (e.key === 'Enter' || e.key === ' ') &&
+          xoSelectedCellIndex !== null &&
+          document.activeElement?.tagName !== 'BUTTON'
+        ) {
+          e.preventDefault();
+          handleXOCellClick(xoSelectedCellIndex);
         }
         return;
       }
@@ -1375,6 +1427,7 @@ export default function App() {
     selectedDifficulty,
     selectedSudokuDifficulty,
     xoGame,
+    xoSelectedCellIndex,
     startNewPuzzle,
     startNewSudoku,
     startNewXO,
@@ -1392,8 +1445,10 @@ export default function App() {
     refreshLibraryData,
   ]);
 
-  const handleToggleTheme = () => {
-    const nextTheme: UserSettings['theme'] = isDark ? 'light' : 'dark';
+  const handleCycleTheme = () => {
+    const order: UserSettings['theme'][] = ['light', 'dark', 'system'];
+    const curIdx = order.indexOf(settings.theme);
+    const nextTheme = order[(curIdx + 1) % order.length];
     const nextSettings = { ...settings, theme: nextTheme };
     setSettings(nextSettings);
     applyTheme(nextTheme);
@@ -1412,8 +1467,56 @@ export default function App() {
     void saveSettings(nextSettings);
   };
 
+  const handleSaveNewPlayer = useCallback(
+    (rawName: string) => {
+      const trimmed = rawName.trim();
+      if (!trimmed) return;
+      const existing = settings.savedPlayers ?? [];
+      const nextPlayers = existing.includes(trimmed) ? existing : [...existing, trimmed];
+      const nextSettings: UserSettings = {
+        ...settings,
+        playerName: trimmed,
+        savedPlayers: nextPlayers,
+      };
+      setSettings(nextSettings);
+      setPlayerAlertVisible(false);
+      void saveSettings(nextSettings);
+    },
+    [settings]
+  );
+
+  const handleSelectSavedPlayer = useCallback(
+    (name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const nextSettings: UserSettings = {
+        ...settings,
+        playerName: trimmed,
+      };
+      setSettings(nextSettings);
+      setPlayerAlertVisible(false);
+      void saveSettings(nextSettings);
+    },
+    [settings]
+  );
+
+  const handleRemoveSavedPlayer = useCallback(
+    (name: string) => {
+      const nextPlayers = (settings.savedPlayers ?? []).filter((p) => p !== name);
+      const nextPlayerName = settings.playerName.trim() === name ? '' : settings.playerName;
+      const nextSettings: UserSettings = {
+        ...settings,
+        playerName: nextPlayerName,
+        savedPlayers: nextPlayers,
+      };
+      setSettings(nextSettings);
+      void saveSettings(nextSettings);
+    },
+    [settings]
+  );
+
   const handleResumeSaved = () => {
-    if (!savedGame) return;
+    if (!savedGame || !ensurePlayerReady()) return;
     prevCompletedEqsRef.current = new Set();
     prevErrorEqsRef.current = new Set();
     setPlayingMode('mathcross');
@@ -1435,7 +1538,7 @@ export default function App() {
   };
 
   const handleResumeSudoku = () => {
-    if (!savedSudoku) return;
+    if (!savedSudoku || !ensurePlayerReady()) return;
     prevSudokuCompletedRowsRef.current = new Set();
     prevSudokuCompletedColsRef.current = new Set();
     setPlayingMode('sudoku');
@@ -1459,7 +1562,7 @@ export default function App() {
   };
 
   const handleResumeXO = () => {
-    if (!savedXO) return;
+    if (!savedXO || !ensurePlayerReady()) return;
     setPlayingMode('xo');
     setXOConfig(savedXO.config);
     setXOGame(savedXO.game);
@@ -1467,6 +1570,7 @@ export default function App() {
     setXOElapsedSeconds(savedXO.elapsedSeconds);
     setXOHintsUsed(savedXO.hintsUsed);
     setXOHintedCell(null);
+    setXOSelectedCellIndex(null);
     setXOAIThinking(false);
     setVictorySummary(null);
     setScreen('playing');
@@ -1571,10 +1675,16 @@ export default function App() {
           }}
           seenInSelectedTier={seenInSelectedTier}
           exhaustedMessage={exhaustedMessage}
-          isDark={isDark}
-          onToggleTheme={handleToggleTheme}
+          themeMode={settings.theme}
+          onCycleTheme={handleCycleTheme}
           soundEnabled={settings.soundEnabled}
           onToggleSound={handleToggleSound}
+          playerName={settings.playerName}
+          savedPlayers={settings.savedPlayers ?? []}
+          onSaveNewPlayer={handleSaveNewPlayer}
+          onSelectPlayer={handleSelectSavedPlayer}
+          onRemovePlayer={handleRemoveSavedPlayer}
+          onOpenSettings={() => setPlayerAlertVisible(false)}
           showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
           onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
         />
@@ -1583,9 +1693,11 @@ export default function App() {
           config={xoConfig}
           game={xoGame}
           scoreboard={xoScoreboard}
+          playerName={settings.playerName}
           elapsedSeconds={xoElapsedSeconds}
           hintsUsed={xoHintsUsed}
           hintedCellIndex={xoHintedCell}
+          selectedCellIndex={xoSelectedCellIndex}
           isAIThinking={xoAIThinking}
           gameStatus={screen === 'paused' ? 'paused' : screen === 'victory' ? 'victory' : 'playing'}
           onSelectCell={handleXOCellClick}
@@ -1703,7 +1815,35 @@ export default function App() {
         onClearResults={() => void handleClearResults()}
         results={results}
         seenRecords={seenRecords}
+        currentPlayerName={settings.playerName}
       />
+
+      {playerAlertVisible && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center p-4">
+          <div
+            role="alert"
+            aria-live="assertive"
+            data-testid="player-required-alert"
+            className="pointer-events-auto relative w-full max-w-sm rounded-3xl border-2 border-amber-300 bg-white/95 p-5 text-center shadow-[0_20px_50px_rgba(15,23,42,0.22)] backdrop-blur-md dark:border-amber-500/60 dark:bg-slate-900/95 dark:shadow-[0_20px_50px_rgba(0,0,0,0.55)]"
+          >
+            <button
+              type="button"
+              data-testid="close-player-alert-btn"
+              onClick={() => setPlayerAlertVisible(false)}
+              aria-label="إغلاق التنبيه"
+              className="absolute top-3 left-3 flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 dark:bg-amber-950/70 dark:text-amber-400">
+              <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <p className="text-sm font-bold leading-relaxed text-slate-900 dark:text-slate-100 sm:text-base">
+              برجاء ادخل اسم المستخدم اولا من الاعدادات
+            </p>
+          </div>
+        </div>
+      )}
 
       {exitToastVisible && (
         <div

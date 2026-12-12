@@ -28,9 +28,11 @@ interface XOPlayViewProps {
   config: XOGameConfig;
   game: XOBoardState;
   scoreboard: XOScoreboard;
+  playerName?: string;
   elapsedSeconds: number;
   hintsUsed: number;
   hintedCellIndex: number | null;
+  selectedCellIndex?: number | null;
   isAIThinking: boolean;
   gameStatus: 'playing' | 'paused' | 'victory';
   onSelectCell: (index: number) => void;
@@ -50,8 +52,10 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
   config,
   game,
   scoreboard,
+  playerName,
   elapsedSeconds,
   hintedCellIndex,
+  selectedCellIndex = null,
   isAIThinking,
   gameStatus,
   onSelectCell,
@@ -71,6 +75,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
   const seriesMeta = XO_SERIES_META[config.seriesFormat];
   const targetWins = getSeriesTargetWins(config.seriesFormat);
   const seriesWinner = getSeriesWinner(scoreboard, config.seriesFormat);
+  const customName = playerName?.trim() || '';
 
   const expiringCellIndex = getExpiringCellIndex(game);
   const aiMark: XOMark = config.playerMark === 'X' ? 'O' : 'X';
@@ -88,18 +93,18 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
       ? game.moveHistory.length >= 1
       : game.moveHistory.some((m) => m.mark === config.playerMark));
 
-  const xLabel =
+  const xName =
     config.mode === 'ai'
       ? config.playerMark === 'X'
-        ? 'أنت (X)'
-        : 'الذكاء (X)'
-      : 'اللاعب 1 (X)';
-  const oLabel =
+        ? customName || 'أنت'
+        : 'الذكاء'
+      : customName || 'اللاعب 1';
+  const oName =
     config.mode === 'ai'
       ? config.playerMark === 'O'
-        ? 'أنت (O)'
-        : 'الذكاء (O)'
-      : 'اللاعب 2 (O)';
+        ? customName || 'أنت'
+        : 'الذكاء'
+      : 'اللاعب 2';
 
   const renderTurnBanner = () => {
     if (game.winner === 'draw') {
@@ -195,8 +200,15 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                 <span className="text-indigo-600 dark:text-indigo-400">{variantMeta.labelAr}</span>
               </div>
               <p className="truncate text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs font-num">
-                {config.mode === 'ai' ? `ضد الذكاء (${diffMeta.labelAr})` : 'لاعب ضد لاعب'} · الجولة{' '}
-                {scoreboard.roundNumber}
+                {config.mode === 'ai' ? (
+                  <>
+                    <span className="sm:hidden">ضد الذكاء</span>
+                    <span className="hidden sm:inline">ضد الذكاء ({diffMeta.labelAr})</span>
+                  </>
+                ) : (
+                  'لاعبان'
+                )}{' '}
+                · ج {scoreboard.roundNumber}
               </p>
             </div>
           </div>
@@ -272,6 +284,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                 game={game}
                 expiringCellIndex={expiringCellIndex}
                 hintedCellIndex={hintedCellIndex}
+                selectedCellIndex={selectedCellIndex}
                 disabled={!isHumanTurn}
                 onSelectCell={onSelectCell}
               />
@@ -329,7 +342,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                   }`}
                 >
                   <p className="truncate text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
-                    {xLabel}
+                    <bdi>{xName}</bdi> <span>(X)</span>
                   </p>
                   <p
                     data-testid="xo-score-x"
@@ -359,7 +372,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                   }`}
                 >
                   <p className="truncate text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                    {oLabel}
+                    <bdi>{oName}</bdi> <span>(O)</span>
                   </p>
                   <p
                     data-testid="xo-score-o"
@@ -466,7 +479,9 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
 
             <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
               <div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">{xLabel}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <bdi>{xName}</bdi> <span>(X)</span>
+                </p>
                 <p className="mt-1 font-num text-lg font-bold text-indigo-600 dark:text-indigo-400">
                   {scoreboard.xWins}
                 </p>
@@ -478,7 +493,9 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">{oLabel}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <bdi>{oName}</bdi> <span>(O)</span>
+                </p>
                 <p className="mt-1 font-num text-lg font-bold text-rose-600 dark:text-rose-400">
                   {scoreboard.oWins}
                 </p>

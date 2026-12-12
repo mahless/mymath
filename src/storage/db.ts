@@ -22,6 +22,8 @@ const STORES = {
 } as const;
 
 export const DEFAULT_SETTINGS: UserSettings = {
+  playerName: '',
+  savedPlayers: [],
   theme: 'system',
   soundEnabled: true,
   instantVerify: true,
@@ -473,7 +475,12 @@ export async function loadSettings(): Promise<UserSettings> {
     const row = await reqToPromise<{ key: string; value: UserSettings } | undefined>(
       tx.objectStore(STORES.SETTINGS).get('user_settings')
     );
-    return row ? { ...DEFAULT_SETTINGS, ...row.value } : DEFAULT_SETTINGS;
+    if (!row) return DEFAULT_SETTINGS;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...row.value,
+      savedPlayers: Array.isArray(row.value?.savedPlayers) ? row.value.savedPlayers : [],
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }

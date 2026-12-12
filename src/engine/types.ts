@@ -197,6 +197,7 @@ export interface SavedSudokuState {
 
 export interface CompletedGameResult {
   id?: number;
+  playerName?: string;
   gameMode?: GameMode;
   sudokuSize?: number;
   xoVariant?: XOVariant;
@@ -218,6 +219,8 @@ export interface CompletedGameResult {
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export interface UserSettings {
+  playerName: string;
+  savedPlayers: string[];
   theme: ThemeMode;
   soundEnabled: boolean;
   instantVerify: boolean;

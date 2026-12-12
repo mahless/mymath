@@ -56,7 +56,7 @@ export const PWAInstallButton: React.FC = () => {
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
             <p className="text-xs font-semibold leading-relaxed text-slate-800 dark:text-slate-100 sm:text-sm">
-              تثبيت تطبيق &quot;تقاطع الألغاز&quot; علي الهاتف لاستخدامه بدون انترنت
+              تثبيت تطبيق &quot;نشط مخك&quot; علي الهاتف لاستخدامه بدون انترنت
             </p>
           </div>
 

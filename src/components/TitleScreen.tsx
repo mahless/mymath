@@ -1,24 +1,20 @@
 import {
   AlertTriangle,
-  BarChart3,
   Bot,
   Calculator,
   Calendar,
   Grid3x3,
-  Moon,
   Play,
   RotateCcw,
   Settings,
-  Sun,
   Users,
-  Volume2,
-  VolumeX,
   WifiOff,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
 import { SUDOKU_DIFFICULTY_CONFIGS } from '../engine/sudoku';
 import { XO_DIFFICULTY_META, XO_SERIES_META, XO_VARIANT_META } from '../engine/xo';
+import { SettingsModal } from './SettingsModal';
 import type {
   CompletedGameResult,
   DifficultyLevel,
@@ -27,6 +23,7 @@ import type {
   SavedGameState,
   SavedSudokuState,
   SavedXOState,
+  ThemeMode,
   XODifficulty,
   XOGameConfig,
   XOMark,
@@ -70,10 +67,16 @@ interface TitleScreenProps {
   };
   seenInSelectedTier: number;
   exhaustedMessage: string | null;
-  isDark: boolean;
-  onToggleTheme: () => void;
+  themeMode: ThemeMode;
+  onCycleTheme: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  playerName: string;
+  savedPlayers: string[];
+  onSaveNewPlayer: (name: string) => void;
+  onSelectPlayer: (name: string) => void;
+  onRemovePlayer: (name: string) => void;
+  onOpenSettings?: () => void;
   showHeaderOfflineIcon?: boolean;
   onShowOfflineBanner?: () => void;
 }
@@ -111,21 +114,25 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   dailyMeta,
   seenInSelectedTier,
   exhaustedMessage,
-  isDark,
-  onToggleTheme,
+  themeMode,
+  onCycleTheme,
   soundEnabled,
   onToggleSound,
+  playerName,
+  savedPlayers,
+  onSaveNewPlayer,
+  onSelectPlayer,
+  onRemovePlayer,
+  onOpenSettings,
   showHeaderOfflineIcon = false,
   onShowOfflineBanner,
 }) => {
-  const opMeta = OPERATION_META[selectedOperation];
   const diffMeta = DIFFICULTY_META[selectedDifficulty];
   const sudokuCfg = SUDOKU_DIFFICULTY_CONFIGS[selectedSudokuDifficulty];
   const xoVariantMeta = XO_VARIANT_META[xoConfig.variant];
   const xoDiffMeta = XO_DIFFICULTY_META[xoConfig.difficulty];
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsContainerRef = useRef<HTMLDivElement | null>(null);
 
   const closeSettingsMenu = useCallback((syncHistory = true) => {
     setSettingsOpen(false);
@@ -139,6 +146,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     if (settingsOpen) {
       closeSettingsMenu(true);
     } else {
+      onOpenSettings?.();
       setSettingsOpen(true);
       const curDepth = (window.history.state as { mathcrossDepth?: number } | null)?.mathcrossDepth ?? 1;
       if (curDepth < 2) {
@@ -156,25 +164,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   useEffect(() => {
     if (!settingsOpen) return;
 
-    const handlePointerDown = (e: PointerEvent) => {
-      if (
-        settingsContainerRef.current &&
-        !settingsContainerRef.current.contains(e.target as Node)
-      ) {
-        closeSettingsMenu(true);
-      }
-    };
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         closeSettingsMenu(true);
       }
     };
 
-    window.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [settingsOpen, closeSettingsMenu]);
@@ -210,10 +207,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </svg>
               <div className="min-w-0">
                 <h1 className="truncate text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-[26px]">
-                  تقاطع الألغاز
+                  نشط مخك
                 </h1>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-                  ألغاز حسابية ذهنية · متقاطعة أفقيًا ورأسيًا
+                  ألغاز و ألعاب كلاسيكيه لتنشيط الذهن
                 </p>
               </div>
             </div>
@@ -231,14 +228,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <WifiOff className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
                 </button>
               )}
-              <div ref={settingsContainerRef} className="relative">
+              <div className="flex flex-col items-center">
                 <button
                   type="button"
                   data-testid="settings-btn"
                   onClick={toggleSettingsMenu}
                   aria-label="الإعدادات"
                   aria-expanded={settingsOpen}
-                  aria-haspopup="menu"
+                  aria-haspopup="dialog"
                   className={`flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border transition sm:min-h-[50px] sm:min-w-[50px] ${
                     settingsOpen
                       ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/70 dark:text-indigo-300'
@@ -247,67 +244,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 >
                   <Settings className="h-5 w-5 sm:h-6 sm:w-6" />
                 </button>
-
-                {settingsOpen && (
-                  <div
-                    role="menu"
-                    aria-label="قائمة الإعدادات"
-                    data-settings-menu-open="true"
-                    className="absolute left-0 top-full z-40 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                {playerName.trim() && (
+                  <span
+                    data-testid="header-player-name"
+                    className="mt-1 max-w-[80px] truncate text-center text-[11px] font-bold leading-tight text-indigo-700 dark:text-indigo-300 sm:max-w-[110px]"
                   >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        closeSettingsMenu(false);
-                        onOpenStats();
-                      }}
-                      className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <BarChart3 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                        <span>الإحصائيات والسجل</span>
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={onToggleSound}
-                      className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        {soundEnabled ? (
-                          <Volume2 className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                        ) : (
-                          <VolumeX className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                        )}
-                        <span>الأصوات</span>
-                      </span>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {soundEnabled ? 'مفعّلة' : 'مكتومة'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={onToggleTheme}
-                      className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        {isDark ? (
-                          <Sun className="h-4 w-4 text-amber-500" aria-hidden="true" />
-                        ) : (
-                          <Moon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                        )}
-                        <span>المظهر</span>
-                      </span>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {isDark ? 'داكن' : 'فاتح'}
-                      </span>
-                    </button>
-                  </div>
+                    <bdi>{playerName.trim()}</bdi>
+                  </span>
                 )}
               </div>
             </div>
@@ -389,9 +332,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 اختر العملية الحسابية
               </h2>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                {opMeta.descriptionAr} — دون إظهار علامات العمليات داخل الشبكة.
-              </p>
             </div>
 
             {/* 4 Operations Grid */}
@@ -627,9 +567,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 لعبة السودوكو الذهنية
               </h2>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                اختر المستوى المناسب لحجم الشبكة وكمية الأرقام الظاهرة والمخفية.
-              </p>
             </div>
 
             {/* Difficulty Levels */}
@@ -804,9 +741,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 لعبة X.O الذكية
               </h2>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                اختر مواجهة الذكاء الاصطناعي أو التحدي الثنائي مع أنماط لعب حديثة.
-              </p>
             </div>
 
             {/* Opponent Mode (Matches Operation Buttons Style) */}
@@ -1064,6 +998,24 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </main>
         )}
       </div>
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => closeSettingsMenu(true)}
+        playerName={playerName}
+        savedPlayers={savedPlayers}
+        onSaveNewPlayer={onSaveNewPlayer}
+        onSelectPlayer={onSelectPlayer}
+        onRemovePlayer={onRemovePlayer}
+        onOpenStats={() => {
+          closeSettingsMenu(false);
+          onOpenStats();
+        }}
+        soundEnabled={soundEnabled}
+        onToggleSound={onToggleSound}
+        themeMode={themeMode}
+        onCycleTheme={onCycleTheme}
+      />
     </div>
   );
 };

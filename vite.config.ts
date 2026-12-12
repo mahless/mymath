@@ -16,9 +16,9 @@ export default defineConfig(({ command }) => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'تقاطع-ألغاز',
-          short_name: 'تقاطع-ألغاز',
-          description: 'لعبة ألغاز حسابية ذهنية متقاطعة تعمل دون إنترنت كتطبيق PWA مع محرك توليد فريد دون تكرار.',
+          name: 'نشط مخك',
+          short_name: 'نشط مخك',
+          description: 'ألغاز و ألعاب كلاسيكيه لتنشيط الذهن تعمل دون إنترنت.',
           dir: 'rtl',
           lang: 'ar',
           theme_color: '#3B5BDB',
@@ -54,7 +54,7 @@ export default defineConfig(({ command }) => {
           cleanupOutdatedCaches: true,
           navigateFallback: isBuild ? 'index.html' : null,
           navigateFallbackDenylist: [/^\/api\//, /^\/assets\//],
-          globPatterns: isBuild ? ['**/*.{js,css,html,ico,svg,woff,woff2}'] : [],
+          globPatterns: isBuild ? ['**/*.{js,css,html,ico,png,svg,woff,woff2}'] : [],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

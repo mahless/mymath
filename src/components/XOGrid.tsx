@@ -5,6 +5,7 @@ interface XOGridProps {
   game: XOBoardState;
   expiringCellIndex: number | null;
   hintedCellIndex: number | null;
+  selectedCellIndex?: number | null;
   disabled: boolean;
   onSelectCell: (index: number) => void;
 }
@@ -58,6 +59,7 @@ export const XOGrid: React.FC<XOGridProps> = ({
   game,
   expiringCellIndex,
   hintedCellIndex,
+  selectedCellIndex = null,
   disabled,
   onSelectCell,
 }) => {
@@ -90,6 +92,7 @@ export const XOGrid: React.FC<XOGridProps> = ({
           const isWinning = winningSet.has(idx);
           const isExpiring = expiringCellIndex === idx && !isWinning;
           const isHinted = hintedCellIndex === idx && cell === null && game.winner === null;
+          const isSelected = selectedCellIndex === idx && game.winner === null;
           const isLastMove =
             game.lastMoveIndex === idx && game.winner === null && !isExpiring;
           const canClick = !disabled && cell === null && game.winner === null;
@@ -121,6 +124,10 @@ export const XOGrid: React.FC<XOGridProps> = ({
               'bg-white/85 border border-slate-200/80 dark:bg-slate-900/85 dark:border-slate-800 ';
           }
 
+          if (isSelected && !isWinning) {
+            tileClasses += 'ring-2 ring-indigo-500 dark:ring-indigo-400 ';
+          }
+
           const stateDesc = cell
             ? isExpiring
               ? `، ${cell} (ستختفي في النقلة القادمة)`
@@ -137,6 +144,7 @@ export const XOGrid: React.FC<XOGridProps> = ({
               data-winning={isWinning ? 'true' : 'false'}
               data-expiring={isExpiring ? 'true' : 'false'}
               data-hinted={isHinted ? 'true' : 'false'}
+              data-selected={isSelected ? 'true' : 'false'}
               onClick={() => canClick && onSelectCell(idx)}
               aria-label={`خانة صف ${row} عمود ${col}${stateDesc}`}
               className={tileClasses}

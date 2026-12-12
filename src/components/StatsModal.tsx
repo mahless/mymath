@@ -1,8 +1,8 @@
-import { ChevronDown, Trash2, X } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, Trash2, User, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
 import { XO_VARIANT_META } from '../engine/xo';
-import type { CompletedGameResult, SeenPuzzleRecord } from '../engine/types';
+import type { CompletedGameResult, GameMode, SeenPuzzleRecord } from '../engine/types';
 
 interface StatsModalProps {
   open: boolean;
@@ -10,6 +10,21 @@ interface StatsModalProps {
   onClearResults: () => void;
   results: CompletedGameResult[];
   seenRecords: SeenPuzzleRecord[];
+  currentPlayerName?: string;
+}
+
+type StatsGameFilter = 'all' | GameMode;
+
+const GAME_TABS: { id: StatsGameFilter; label: string }[] = [
+  { id: 'all', label: 'الكل' },
+  { id: 'mathcross', label: 'ألغاز حسابيه' },
+  { id: 'sudoku', label: 'سودوكو' },
+  { id: 'xo', label: 'X.O' },
+];
+
+function getResultMode(res: CompletedGameResult): GameMode {
+  if (res.gameMode === 'sudoku' || res.gameMode === 'xo') return res.gameMode;
+  return 'mathcross';
 }
 
 export const StatsModal: React.FC<StatsModalProps> = ({
@@ -18,41 +33,75 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   onClearResults,
   results,
   seenRecords,
+  currentPlayerName = '',
 }) => {
   const [visibleCount, setVisibleCount] = useState(5);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [gameFilter, setGameFilter] = useState<StatsGameFilter>('all');
+  const [playerFilter, setPlayerFilter] = useState<string>('all');
+  const wasOpenRef = useRef(false);
+
+  const knownPlayers = useMemo(() => {
+    const names = new Set<string>();
+    for (const res of results) {
+      const n = res.playerName?.trim();
+      if (n) names.add(n);
+    }
+    const activeTrimmed = currentPlayerName.trim();
+    if (activeTrimmed) names.add(activeTrimmed);
+    return Array.from(names);
+  }, [results, currentPlayerName]);
 
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setVisibleCount(5);
       setConfirmDelete(false);
+      setGameFilter('all');
+      const activeTrimmed = currentPlayerName.trim();
+      const hasResultsForActive =
+        activeTrimmed.length > 0 &&
+        results.some((r) => (r.playerName?.trim() || '') === activeTrimmed);
+      setPlayerFilter(hasResultsForActive ? activeTrimmed : 'all');
     }
-  }, [open]);
+    wasOpenRef.current = open;
+  }, [open, currentPlayerName, results]);
+
+  const filteredResults = useMemo(() => {
+    return results.filter((res) => {
+      if (gameFilter !== 'all' && getResultMode(res) !== gameFilter) {
+        return false;
+      }
+      if (playerFilter !== 'all') {
+        const pName = res.playerName?.trim() || '';
+        if (pName !== playerFilter) return false;
+      }
+      return true;
+    });
+  }, [results, gameFilter, playerFilter]);
 
   const summary = useMemo(() => {
-    const completedCount = results.length;
-    const seenCount = seenRecords.length;
-    const bestScore = completedCount > 0 ? Math.max(...results.map((r) => r.score)) : 0;
+    const completedCount = filteredResults.length;
+    const bestScore = completedCount > 0 ? Math.max(...filteredResults.map((r) => r.score)) : 0;
     const avgAccuracy =
       completedCount > 0
-        ? Math.round(results.reduce((acc, r) => acc + r.accuracy, 0) / completedCount)
+        ? Math.round(filteredResults.reduce((acc, r) => acc + r.accuracy, 0) / completedCount)
         : 0;
     const bestTime =
-      completedCount > 0 ? Math.min(...results.map((r) => r.elapsedSeconds)) : null;
+      completedCount > 0 ? Math.min(...filteredResults.map((r) => r.elapsedSeconds)) : null;
 
-    return { completedCount, seenCount, bestScore, avgAccuracy, bestTime };
-  }, [results, seenRecords]);
+    return { completedCount, bestScore, avgAccuracy, bestTime };
+  }, [filteredResults]);
 
   if (!open) return null;
 
-  const visibleResults = results.slice(0, visibleCount);
-  const remainingCount = Math.max(0, results.length - visibleResults.length);
+  const visibleResults = filteredResults.slice(0, visibleCount);
+  const remainingCount = Math.max(0, filteredResults.length - visibleResults.length);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="الإحصائيات وسجل الألغاز"
+      aria-label="الإحصائيات"
       data-testid="stats-modal"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
     >
@@ -60,10 +109,10 @@ export const StatsModal: React.FC<StatsModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              الإحصائيات وسجل الألغاز
+              الإحصائيات
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              بيانات محفوظة محليًا على جهازك لتتبع تقدمك ونتائجك
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-num">
+              بيانات محفوظة محليًا · {seenRecords.length} ألغاز مشاهدة في السجل
             </p>
           </div>
           <button
@@ -76,19 +125,84 @@ export const StatsModal: React.FC<StatsModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 space-y-6 overflow-y-auto p-6">
+        <div className="flex-1 space-y-5 overflow-y-auto p-6">
+          {/* Per-Game Tabs + Player Filter */}
+          <div className="space-y-3">
+            <div
+              role="tablist"
+              aria-label="تصفية الإحصائيات حسب اللعبة"
+              className="grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800/80"
+            >
+              {GAME_TABS.map((tab) => {
+                const active = gameFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    data-testid={`stats-tab-${tab.id}`}
+                    aria-selected={active}
+                    onClick={() => {
+                      setGameFilter(tab.id);
+                      setVisibleCount(5);
+                    }}
+                    className={`min-h-[38px] rounded-xl px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
+                      active
+                        ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {knownPlayers.length > 0 && (
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-800/50">
+                <label
+                  htmlFor="stats-player-filter"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  <User className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                  <span>اللاعب:</span>
+                </label>
+                <select
+                  id="stats-player-filter"
+                  data-testid="stats-player-filter"
+                  value={playerFilter}
+                  onChange={(e) => {
+                    setPlayerFilter(e.target.value);
+                    setVisibleCount(5);
+                  }}
+                  className="min-h-[36px] rounded-xl border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="all">جميع اللاعبين</option>
+                  {knownPlayers.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
           {/* Summary Grid */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
               <p className="text-xs text-slate-500 dark:text-slate-400">المكتملة</p>
-              <p className="mt-1 font-num text-xl font-bold text-slate-900 dark:text-slate-100">
+              <p
+                data-testid="stats-summary-completed"
+                className="mt-1 font-num text-xl font-bold text-slate-900 dark:text-slate-100"
+              >
                 {summary.completedCount}
               </p>
             </div>
             <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <p className="text-xs text-slate-500 dark:text-slate-400">المشاهدة</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">متوسط الدقة</p>
               <p className="mt-1 font-num text-xl font-bold text-indigo-600 dark:text-indigo-400">
-                {summary.seenCount}
+                {summary.completedCount > 0 ? `${summary.avgAccuracy}%` : '--'}
               </p>
             </div>
             <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
@@ -158,9 +272,11 @@ export const StatsModal: React.FC<StatsModalProps> = ({
               </div>
             )}
 
-            {results.length === 0 ? (
+            {filteredResults.length === 0 ? (
               <p className="mt-2.5 rounded-2xl bg-slate-50 p-4 text-center text-xs text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
-                لم تكمل أي لغز بعد. أكمل لغزك الأول لتظهر نتائجك هنا.
+                {results.length === 0
+                  ? 'لم تكمل أي لعبة بعد. أكمل جولتك الأولى لتظهر نتائجك هنا.'
+                  : 'لا توجد نتائج مطابقة للتصفية المختارة.'}
               </p>
             ) : (
               <>
@@ -190,6 +306,12 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                             ? 'لاعبان'
                             : DIFFICULTY_META[res.difficulty]?.labelAr ?? res.difficulty}
                           {res.isDaily ? ' · تحدي اليوم' : ''}
+                          {res.playerName?.trim() ? (
+                            <>
+                              {' · '}
+                              <bdi>{res.playerName.trim()}</bdi>
+                            </>
+                          ) : null}
                         </p>
                         <p className="mt-0.5 text-slate-500 dark:text-slate-400 font-num">
                           الدقة {res.accuracy}% · الوقت {formatDuration(res.elapsedSeconds)}
@@ -221,4 +343,3 @@ export const StatsModal: React.FC<StatsModalProps> = ({
     </div>
   );
 };
-
