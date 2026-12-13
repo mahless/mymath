@@ -1,8 +1,10 @@
 import type {
   CompletedGameResult,
+  CrosswordPuzzle,
   DifficultyLevel,
   OperationType,
   Puzzle,
+  SavedCrosswordState,
   SavedGameState,
   SavedSudokuState,
   SavedXOState,
@@ -275,10 +277,17 @@ export async function getAllResults(): Promise<CompletedGameResult[]> {
       .filter(
         (r) =>
           r &&
-          (VALID_OPS.has(r.operation) || r.gameMode === 'sudoku' || r.gameMode === 'xo') &&
+          (VALID_OPS.has(r.operation) ||
+            r.gameMode === 'sudoku' ||
+            r.gameMode === 'xo' ||
+            r.gameMode === 'crossword') &&
           VALID_DIFFS.has(r.difficulty) &&
           typeof r.completedAt === 'number'
       )
+      .map((r) => ({
+        ...r,
+        playerName: typeof r.playerName === 'string' ? r.playerName : undefined,
+      }))
       .sort((a, b) => b.completedAt - a.completedAt);
   } catch {
     return [];
@@ -335,10 +344,19 @@ export async function deleteActiveSudokuGame(): Promise<void> {
   }
 }
 
+const VALID_XO_VARIANTS = new Set<string>(['classic3', 'infinity3', 'classic4']);
+const VALID_XO_DIFFS = new Set<string>(['easy', 'medium', 'expert']);
+const VALID_XO_MODES = new Set<string>(['ai', 'pvp']);
+
 function isValidSavedXO(state: unknown): state is SavedXOState {
   if (!state || typeof state !== 'object') return false;
   const s = state as SavedXOState;
   if (!s.config || !s.game || !s.scoreboard) return false;
+  if (!VALID_XO_VARIANTS.has(s.config.variant) || !VALID_XO_DIFFS.has(s.config.difficulty)) {
+    return false;
+  }
+  if (!VALID_XO_MODES.has(s.config.mode)) return false;
+  if (typeof s.scoreboard.roundNumber !== 'number') return false;
   if (!Array.isArray(s.game.board) || (s.game.board.length !== 9 && s.game.board.length !== 16)) {
     return false;
   }
@@ -443,6 +461,177 @@ export async function getSeenSudokuFingerprints(difficulty: DifficultyLevel): Pr
   return ctx.fingerprints;
 }
 
+export interface SeenCrosswordContext extends SeenTierContext {
+  recentWordCounts: Record<string, number>;
+  recentCategoryCounts: Record<string, number>;
+  recentClues: Set<string>;
+}
+
+export async function recordSeenCrosswordPuzzle(puzzle: CrosswordPuzzle): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SEEN, 'readwrite');
+    const store = tx.objectStore(STORES.SEEN);
+    const existing = await reqToPromise<SeenPuzzleRecord | undefined>(store.get(puzzle.fingerprint));
+    if (!existing) {
+      const record: SeenPuzzleRecord = {
+        fingerprint: puzzle.fingerprint,
+        structuralSignature: puzzle.structuralSignature,
+        topologyId: puzzle.topologyId,
+        operation: 'crossword' as unknown as OperationType,
+        difficulty: puzzle.difficulty,
+        viewedAt: Date.now(),
+        completed: false,
+        words: puzzle.words.map((w) => w.answer),
+        clues: puzzle.words.map((w) => w.clue),
+        categories: puzzle.words.map((w) => w.category),
+      };
+      store.put(record);
+    }
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function getSeenCrosswordContext(
+  difficulty: DifficultyLevel
+): Promise<SeenCrosswordContext> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SEEN, 'readonly');
+    const idx = tx.objectStore(STORES.SEEN).index('op_diff');
+    const [tierRecords, allCrosswordRecords] = await Promise.all([
+      reqToPromise<SeenPuzzleRecord[]>(idx.getAll(IDBKeyRange.only(['crossword', difficulty]))),
+      reqToPromise<SeenPuzzleRecord[]>(
+        idx.getAll(IDBKeyRange.bound(['crossword', ''], ['crossword', '\uffff']))
+      ),
+    ]);
+
+    tierRecords.sort((a, b) => a.viewedAt - b.viewedAt);
+    allCrosswordRecords.sort((a, b) => a.viewedAt - b.viewedAt);
+
+    const recentWordCounts: Record<string, number> = {};
+    const recentCategoryCounts: Record<string, number> = {};
+    const recentClues = new Set<string>();
+
+    // Inspect the last 35 seen Crossword puzzles across difficulties (newest last)
+    const recentWindow = allCrosswordRecords.slice(-35);
+    const len = recentWindow.length;
+    recentWindow.forEach((rec, i) => {
+      const distFromLatest = len - 1 - i; // 0 = most recent
+      const wordWeight = distFromLatest < 12 ? 1.5 : distFromLatest < 24 ? 1.0 : 0.5;
+      if (Array.isArray(rec.words)) {
+        for (const w of rec.words) {
+          recentWordCounts[w] = (recentWordCounts[w] ?? 0) + wordWeight;
+        }
+      }
+      if (distFromLatest < 20 && Array.isArray(rec.clues)) {
+        for (const c of rec.clues) {
+          recentClues.add(c);
+        }
+      }
+      if (distFromLatest < 10 && Array.isArray(rec.categories)) {
+        const catWeight = distFromLatest < 4 ? 1.0 : 0.5;
+        for (const cat of rec.categories) {
+          recentCategoryCounts[cat] = (recentCategoryCounts[cat] ?? 0) + catWeight;
+        }
+      }
+    });
+
+    return {
+      fingerprints: new Set(tierRecords.map((r) => r.fingerprint)),
+      recentStructuralSignatures: tierRecords.slice(-60).map((r) => r.structuralSignature),
+      recentTopologyIds: tierRecords.slice(-40).map((r) => r.topologyId),
+      totalSeenInTier: tierRecords.length,
+      recentWordCounts,
+      recentCategoryCounts,
+      recentClues,
+    };
+  } catch {
+    return {
+      fingerprints: new Set(),
+      recentStructuralSignatures: [],
+      recentTopologyIds: [],
+      totalSeenInTier: 0,
+      recentWordCounts: {},
+      recentCategoryCounts: {},
+      recentClues: new Set(),
+    };
+  }
+}
+
+export async function clearSeenCrosswordHistoryForTier(
+  difficulty: DifficultyLevel
+): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SEEN, 'readwrite');
+    const store = tx.objectStore(STORES.SEEN);
+    const idx = store.index('op_diff');
+    const records = await reqToPromise<SeenPuzzleRecord[]>(
+      idx.getAll(IDBKeyRange.only(['crossword', difficulty]))
+    );
+    for (const r of records) {
+      store.delete(r.fingerprint);
+    }
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+function isValidSavedCrossword(state: unknown): state is SavedCrosswordState {
+  if (!state || typeof state !== 'object') return false;
+  const s = state as SavedCrosswordState;
+  const p = s.puzzle;
+  if (!p || typeof p !== 'object') return false;
+  if (!VALID_DIFFS.has(p.difficulty)) return false;
+  if (typeof p.rows !== 'number' || typeof p.cols !== 'number' || p.rows < 5 || p.cols < 5) {
+    return false;
+  }
+  if (!Array.isArray(p.cells) || p.cells.length !== p.rows * p.cols) return false;
+  if (!Array.isArray(p.words) || p.words.length < 4) return false;
+  if (!s.inputs || typeof s.inputs !== 'object') return false;
+  return true;
+}
+
+export async function saveActiveCrosswordGame(state: SavedCrosswordState): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readwrite');
+    tx.objectStore(STORES.ACTIVE).put(state);
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function loadActiveCrosswordGame(): Promise<SavedCrosswordState | null> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readonly');
+    const state = await reqToPromise<SavedCrosswordState | undefined>(
+      tx.objectStore(STORES.ACTIVE).get('current_crossword')
+    );
+    if (!state || !isValidSavedCrossword(state)) return null;
+    return state;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteActiveCrosswordGame(): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readwrite');
+    tx.objectStore(STORES.ACTIVE).delete('current_crossword');
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
 export async function clearAllHistory(): Promise<void> {
   try {
     const db = await openDB();
@@ -461,7 +650,22 @@ export async function hasCompletedDaily(dateStr: string): Promise<CompletedGameR
     const tx = db.transaction(STORES.RESULTS, 'readonly');
     const idx = tx.objectStore(STORES.RESULTS).index('dailyDate');
     const items = await reqToPromise<CompletedGameResult[]>(idx.getAll(IDBKeyRange.only(dateStr)));
-    const match = items.find((r) => r.isDaily);
+    const match = items.find((r) => r.isDaily && r.gameMode !== 'crossword');
+    return match ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function hasCompletedDailyCrossword(
+  dateStr: string
+): Promise<CompletedGameResult | null> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.RESULTS, 'readonly');
+    const idx = tx.objectStore(STORES.RESULTS).index('dailyDate');
+    const items = await reqToPromise<CompletedGameResult[]>(idx.getAll(IDBKeyRange.only(dateStr)));
+    const match = items.find((r) => r.isDaily && r.gameMode === 'crossword');
     return match ?? null;
   } catch {
     return null;
@@ -475,11 +679,28 @@ export async function loadSettings(): Promise<UserSettings> {
     const row = await reqToPromise<{ key: string; value: UserSettings } | undefined>(
       tx.objectStore(STORES.SETTINGS).get('user_settings')
     );
-    if (!row) return DEFAULT_SETTINGS;
+    if (!row || !row.value || typeof row.value !== 'object') return DEFAULT_SETTINGS;
+    const raw = row.value as Partial<UserSettings>;
+    const validTheme =
+      raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'system'
+        ? raw.theme
+        : DEFAULT_SETTINGS.theme;
+    const savedPlayers = Array.isArray(raw.savedPlayers)
+      ? Array.from(
+          new Set(
+            raw.savedPlayers
+              .filter((p): p is string => typeof p === 'string')
+              .map((p) => p.trim())
+              .filter(Boolean)
+          )
+        )
+      : [];
     return {
-      ...DEFAULT_SETTINGS,
-      ...row.value,
-      savedPlayers: Array.isArray(row.value?.savedPlayers) ? row.value.savedPlayers : [],
+      playerName: typeof raw.playerName === 'string' ? raw.playerName : '',
+      savedPlayers,
+      theme: validTheme,
+      soundEnabled: typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : DEFAULT_SETTINGS.soundEnabled,
+      instantVerify: typeof raw.instantVerify === 'boolean' ? raw.instantVerify : DEFAULT_SETTINGS.instantVerify,
     };
   } catch {
     return DEFAULT_SETTINGS;

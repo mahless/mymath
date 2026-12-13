@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>نشط مخك — ألغاز و ألعاب كلاسيكيه لتنشيط الذهن</title>
-    <meta name="description" content="نشط مخك: ألغاز و ألعاب كلاسيكيه لتنشيط الذهن تعمل دون إنترنت (ألغاز حسابية، سودوكو، وX.O)." />
-    <meta property="og:title" content="نشط مخك — ألغاز و ألعاب كلاسيكيه لتنشيط الذهن" />
-    <meta property="og:description" content="نشط مخك: ألغاز و ألعاب كلاسيكيه لتنشيط الذهن تعمل دون إنترنت (ألغاز حسابية، سودوكو، وX.O)." />
+    <title>ألعاب العقل — ألغاز و ألعاب كلاسيكيه لتنشيط الذهن</title>
+    <meta name="description" content="ألعاب العقل: ألغاز و ألعاب كلاسيكيه لتنشيط الذهن تعمل دون إنترنت (ألغاز حسابية، سودوكو، X.O، وكلمات متقاطعة)." />
+    <meta property="og:title" content="ألعاب العقل — ألغاز و ألعاب كلاسيكيه لتنشيط الذهن" />
+    <meta property="og:description" content="ألعاب العقل: ألغاز و ألعاب كلاسيكيه لتنشيط الذهن تعمل دون إنترنت (ألغاز حسابية، سودوكو، X.O، وكلمات متقاطعة)." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#F6F8FB" media="(prefers-color-scheme: light)" />
@@ -14,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="نشط مخك" />
+    <meta name="apple-mobile-web-app-title" content="ألعاب العقل" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,6 +30,32 @@
           var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           if (saved === 'dark' || (!saved && prefersDark) || (saved === 'system' && prefersDark)) {
             document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+
+        // Clean up any leftover dev service worker from older sessions
+        try {
+          if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              var hadDevSw = false;
+              var tasks = regs
+                .filter(function (r) {
+                  var url = (r.active && r.active.scriptURL) || (r.installing && r.installing.scriptURL) || (r.waiting && r.waiting.scriptURL) || '';
+                  return url.indexOf('dev-sw.js') !== -1;
+                })
+                .map(function (r) {
+                  hadDevSw = true;
+                  return r.unregister();
+                });
+              if (hadDevSw) {
+                Promise.all(tasks).then(function () {
+                  if (!sessionStorage.getItem('mathcross_devsw_cleaned')) {
+                    sessionStorage.setItem('mathcross_devsw_cleaned', '1');
+                    window.location.reload();
+                  }
+                });
+              }
+            });
           }
         } catch (e) {}
 
@@ -58,6 +84,14 @@
           }
         };
 
+        var showBootFallback = function () {
+          var fb = document.getElementById('boot-fallback');
+          if (fb) {
+            fb.style.animation = 'none';
+            fb.style.opacity = '1';
+          }
+        };
+
         var recoverOnce = function () {
           try {
             if (!sessionStorage.getItem('mathcross_cache_recover')) {
@@ -66,20 +100,28 @@
               return;
             }
           } catch (e) {}
-          var fb = document.getElementById('boot-fallback');
-          if (fb) fb.style.opacity = '1';
+          showBootFallback();
         };
 
         window.addEventListener(
           'error',
           function (ev) {
             var t = ev && ev.target;
-            if (t && t.tagName === 'SCRIPT') {
+            if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) {
               recoverOnce();
+              return;
+            }
+            if (!window.__mathcrossMounted) {
+              showBootFallback();
             }
           },
           true
         );
+        window.addEventListener('unhandledrejection', function () {
+          if (!window.__mathcrossMounted) {
+            showBootFallback();
+          }
+        });
         window.addEventListener('vite:preloadError', function (ev) {
           if (ev && ev.preventDefault) ev.preventDefault();
           recoverOnce();
@@ -87,13 +129,22 @@
       })();
     </script>
     <style>
+      html, body {
+        margin: 0;
+        background-color: #f6f8fb;
+        color: #0f172a;
+      }
+      html.dark, html.dark body {
+        background-color: #0b1120;
+        color: #f1f5f9;
+      }
       @keyframes bootFadeIn {
         from { opacity: 0; }
         to { opacity: 1; }
       }
       #boot-fallback {
         opacity: 0;
-        animation: bootFadeIn 0.25s ease 4s forwards;
+        animation: bootFadeIn 0.25s ease 2.5s forwards;
       }
     </style>
   </head>
@@ -104,7 +155,7 @@
         style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;text-align:center;"
       >
         <div style="max-width:340px;width:100%;border:1px solid #cbd5e1;border-radius:20px;padding:24px;background:#ffffff;color:#0f172a;box-shadow:0 10px 25px rgba(15,23,42,0.08);">
-          <p style="font-size:16px;font-weight:700;margin:0 0 8px;">تعذّر تحميل نشط مخك</p>
+          <p style="font-size:16px;font-weight:700;margin:0 0 8px;">تعذّر تحميل ألعاب العقل</p>
           <p style="font-size:13px;color:#475569;margin:0 0 16px;line-height:1.6;">
             قد يكون هناك تحديث جديد في الذاكرة المؤقتة للمتصفح. اضغط لتحديث التطبيق الآن.
           </p>

@@ -1,9 +1,7 @@
 import {
   AlertTriangle,
   Bot,
-  Calculator,
   Calendar,
-  Grid3x3,
   Play,
   RotateCcw,
   Settings,
@@ -11,6 +9,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CROSSWORD_DIFFICULTY_META } from '../engine/crossword';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
 import { SUDOKU_DIFFICULTY_CONFIGS } from '../engine/sudoku';
 import { XO_DIFFICULTY_META, XO_SERIES_META, XO_VARIANT_META } from '../engine/xo';
@@ -20,6 +19,7 @@ import type {
   DifficultyLevel,
   GameMode,
   OperationType,
+  SavedCrosswordState,
   SavedGameState,
   SavedSudokuState,
   SavedXOState,
@@ -56,6 +56,21 @@ interface TitleScreenProps {
   onResumeXO: () => void;
   onDiscardSavedXO: () => void;
   savedXO: SavedXOState | null;
+  selectedCrosswordDifficulty: DifficultyLevel;
+  onSelectCrosswordDifficulty: (diff: DifficultyLevel) => void;
+  onStartNewCrossword: () => void;
+  onStartDailyCrossword: () => void;
+  onResumeCrossword: () => void;
+  onDiscardSavedCrossword: () => void;
+  savedCrossword: SavedCrosswordState | null;
+  seenCrosswordInTier: number;
+  crosswordExhaustedMessage: string | null;
+  onResetCrosswordTierHistory: () => void;
+  dailyCrosswordMeta: {
+    dateStr: string;
+    difficulty: DifficultyLevel;
+    completedResult: CompletedGameResult | null;
+  };
   onOpenStats: () => void;
   onResetTierHistory: () => void;
   savedGame: SavedGameState | null;
@@ -108,6 +123,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onResumeXO,
   onDiscardSavedXO,
   savedXO,
+  selectedCrosswordDifficulty,
+  onSelectCrosswordDifficulty,
+  onStartNewCrossword,
+  onStartDailyCrossword,
+  onResumeCrossword,
+  onDiscardSavedCrossword,
+  savedCrossword,
+  seenCrosswordInTier,
+  crosswordExhaustedMessage,
+  onResetCrosswordTierHistory,
+  dailyCrosswordMeta,
   onOpenStats,
   onResetTierHistory,
   savedGame,
@@ -129,6 +155,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 }) => {
   const diffMeta = DIFFICULTY_META[selectedDifficulty];
   const sudokuCfg = SUDOKU_DIFFICULTY_CONFIGS[selectedSudokuDifficulty];
+  const crosswordMeta = CROSSWORD_DIFFICULTY_META[selectedCrosswordDifficulty];
   const xoVariantMeta = XO_VARIANT_META[xoConfig.variant];
   const xoDiffMeta = XO_DIFFICULTY_META[xoConfig.difficulty];
 
@@ -207,7 +234,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </svg>
               <div className="min-w-0">
                 <h1 className="truncate text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-[26px]">
-                  نشط مخك
+                  ألعاب العقل
                 </h1>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
                   ألغاز و ألعاب كلاسيكيه لتنشيط الذهن
@@ -257,11 +284,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </header>
         </div>
 
-        {/* Game Mode Tabs Below Sticky Header */}
+        {/* Game Mode Tabs Below Sticky Header (Text Only, No Icons) */}
         <div
           role="tablist"
           aria-label="اختيار نمط اللعبة"
-          className="mb-5 grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1.5 dark:border-slate-800 dark:bg-slate-800/80 sm:mb-6"
+          className="mb-5 grid grid-cols-4 gap-1 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1.5 dark:border-slate-800 dark:bg-slate-800/80 sm:mb-6 sm:gap-1.5"
         >
           <button
             type="button"
@@ -269,13 +296,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="tab-mathcross"
             aria-selected={activeTab === 'mathcross'}
             onClick={() => onSelectTab('mathcross')}
-            className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold whitespace-nowrap transition sm:gap-2 sm:px-4 sm:text-base ${
+            className={`flex min-h-[46px] items-center justify-center rounded-xl border px-1.5 py-2 text-[11px] font-bold whitespace-nowrap transition sm:px-4 sm:text-base ${
               activeTab === 'mathcross'
                 ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
                 : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
             }`}
           >
-            <Calculator className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>ألغاز حسابيه</span>
           </button>
 
@@ -285,13 +311,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="tab-sudoku"
             aria-selected={activeTab === 'sudoku'}
             onClick={() => onSelectTab('sudoku')}
-            className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold whitespace-nowrap transition sm:gap-2 sm:px-4 sm:text-base ${
+            className={`flex min-h-[46px] items-center justify-center rounded-xl border px-1.5 py-2 text-[11px] font-bold whitespace-nowrap transition sm:px-4 sm:text-base ${
               activeTab === 'sudoku'
                 ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
                 : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
             }`}
           >
-            <Grid3x3 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>سودوكو</span>
           </button>
 
@@ -301,22 +326,28 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="tab-xo"
             aria-selected={activeTab === 'xo'}
             onClick={() => onSelectTab('xo')}
-            className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold whitespace-nowrap transition sm:gap-2 sm:px-4 sm:text-base ${
+            className={`flex min-h-[46px] items-center justify-center rounded-xl border px-1.5 py-2 text-[11px] font-bold whitespace-nowrap transition sm:px-4 sm:text-base ${
               activeTab === 'xo'
                 ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
                 : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
             }`}
           >
-            <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
-              <path
-                d="M4 7L10 13M10 7L4 13"
-                stroke="currentColor"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
-              <circle cx="17" cy="14" r="4" stroke="currentColor" strokeWidth="2.4" />
-            </svg>
             <span dir="ltr">X.O</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            data-testid="tab-crossword"
+            aria-selected={activeTab === 'crossword'}
+            onClick={() => onSelectTab('crossword')}
+            className={`flex min-h-[46px] items-center justify-center rounded-xl border px-1.5 py-2 text-[11px] font-bold whitespace-nowrap transition sm:px-4 sm:text-base ${
+              activeTab === 'crossword'
+                ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
+                : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+            }`}
+          >
+            <span>كلمات متقاطعة</span>
           </button>
         </div>
 
@@ -730,7 +761,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </aside>
         </main>
-        ) : (
+        ) : activeTab === 'xo' ? (
         <main className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Primary X.O Setup Column */}
           <section
@@ -991,6 +1022,238 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </li>
                 <li>
                   • ميزة الاقتراح الذكي والتراجع الفوري، مع تمييز خط الفوز باللون الأخضر الخفيف.
+                </li>
+              </ul>
+            </div>
+          </aside>
+        </main>
+        ) : (
+        <main className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          {/* Primary Arabic Crossword Setup Column */}
+          <section
+            aria-label="إعداد شبكة الكلمات المتقاطعة"
+            className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-7 lg:col-span-7"
+          >
+            <div className="mb-5">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                كلمات متقاطعة عربية كلاسيكية
+              </h2>
+            </div>
+
+            {/* 5 Difficulty Levels */}
+            <div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  مستوى الصعوبة
+                </h3>
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-num">
+                  {seenCrosswordInTier > 0
+                    ? `شوهدت ${seenCrosswordInTier} شبكات في هذا المستوى`
+                    : 'سجل جديد بالكامل'}
+                </span>
+              </div>
+
+              <div
+                role="radiogroup"
+                aria-label="مستوى صعوبة الكلمات المتقاطعة"
+                className="mt-3 grid grid-cols-5 gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800/80"
+              >
+                {DIFFICULTIES.map((diff) => {
+                  const meta = CROSSWORD_DIFFICULTY_META[diff];
+                  const active = selectedCrosswordDifficulty === diff;
+                  return (
+                    <button
+                      key={diff}
+                      type="button"
+                      data-testid={`crossword-diff-${diff}`}
+                      onClick={() => onSelectCrosswordDifficulty(diff)}
+                      role="radio"
+                      aria-checked={active}
+                      className={`min-h-[44px] rounded-xl px-2 py-2 text-xs font-semibold transition whitespace-nowrap sm:text-sm ${
+                        active
+                          ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {meta.labelAr}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400 font-num">
+                {crosswordMeta.labelAr} · {crosswordMeta.subtitleAr}
+              </p>
+            </div>
+
+            {/* Crossword Spec Summary */}
+            <div className="mt-5 grid grid-cols-3 gap-3 border-t border-slate-100 pt-5 dark:border-slate-800">
+              <div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">التلميحات المتاحة</p>
+                <p className="mt-1 font-num text-lg font-bold text-indigo-600 dark:text-indigo-400">
+                  {crosswordMeta.hintAllowance}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">التقاطعات الدنيا</p>
+                <p className="mt-1 font-num text-lg font-bold text-slate-900 dark:text-slate-100">
+                  {crosswordMeta.minIntersections}+
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">مضاعف النقاط</p>
+                <p className="mt-1 font-num text-lg font-bold text-teal-600 dark:text-teal-400">
+                  ×{crosswordMeta.multiplier}
+                </p>
+              </div>
+            </div>
+
+            {crosswordExhaustedMessage && (
+              <div
+                role="alert"
+                className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-600/40 dark:bg-amber-950/50 dark:text-amber-200"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <div className="flex-1">
+                    <p className="font-semibold">تنبيه استنفاد الشبكات غير المكررة</p>
+                    <p className="mt-1 text-xs leading-relaxed opacity-90">
+                      {crosswordExhaustedMessage}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onResetCrosswordTierHistory}
+                      className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>إعادة تصفير سجل هذا المستوى</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Primary Start Crossword CTA */}
+            <div className="mt-6">
+              <button
+                type="button"
+                data-start="true"
+                data-testid="start-crossword-btn"
+                onClick={onStartNewCrossword}
+                className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-2xl bg-indigo-600 px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.99] dark:bg-indigo-500 dark:hover:bg-indigo-600"
+              >
+                <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+                <span>ابدأ كلمات متقاطعة</span>
+              </button>
+              <p className="mt-2.5 text-center text-xs text-slate-400 dark:text-slate-500">
+                اضغط Enter للبدء السريع · شبكة فصحى متقاطعة تُولّد وتُفحص تلقائيًا دون تكرار
+              </p>
+            </div>
+          </section>
+
+          {/* Secondary Column: Resume Saved Crossword + Daily Crossword Challenge + Guide */}
+          <aside className="space-y-4 lg:col-span-5">
+            {savedCrossword && (
+              <div
+                data-testid="resume-crossword-card"
+                className="rounded-3xl border border-indigo-200 bg-indigo-50/60 p-5 dark:border-indigo-800/60 dark:bg-indigo-950/30"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                      شبكة كلمات متقاطعة قيد التقدم
+                    </p>
+                    <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-slate-100">
+                      {savedCrossword.puzzle.rows}×{savedCrossword.puzzle.cols} ·{' '}
+                      {CROSSWORD_DIFFICULTY_META[savedCrossword.puzzle.difficulty].labelAr}
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 font-num">
+                      {
+                        savedCrossword.puzzle.cells.filter(
+                          (c) => !c.isBlack && (savedCrossword.inputs[c.index] ?? '') !== ''
+                        ).length
+                      }{' '}
+                      / {savedCrossword.puzzle.cells.filter((c) => !c.isBlack).length} حرف ·{' '}
+                      {formatDuration(savedCrossword.elapsedSeconds)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onDiscardSavedCrossword}
+                    aria-label="إلغاء شبكة الكلمات المتقاطعة المحفوظة"
+                    className="min-h-[40px] rounded-xl px-2.5 text-xs font-medium text-slate-500 hover:bg-white/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                  >
+                    تجاهل
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  data-testid="resume-crossword-btn"
+                  onClick={onResumeCrossword}
+                  className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+                >
+                  <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                  <span>استكمال الشبكة</span>
+                </button>
+              </div>
+            )}
+
+            {/* Daily Crossword Challenge Card */}
+            <div
+              data-testid="daily-crossword-card"
+              className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                    <Calendar className="h-4 w-4" aria-hidden="true" />
+                    <span>تحدي اليوم</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-num">{dailyCrosswordMeta.dateStr}</span>
+                  </div>
+                  <h3 className="mt-1.5 text-base font-bold text-slate-900 dark:text-slate-100">
+                    شبكة اليوم ({CROSSWORD_DIFFICULTY_META[dailyCrosswordMeta.difficulty].labelAr})
+                  </h3>
+                </div>
+              </div>
+
+              {dailyCrosswordMeta.completedResult ? (
+                <div className="mt-3 rounded-2xl bg-teal-50/80 p-3.5 text-xs text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+                  <p className="font-semibold">أنجزت تحدي اليوم بنجاح</p>
+                  <p className="mt-1 font-num opacity-90">
+                    النتيجة: {dailyCrosswordMeta.completedResult.score} · الوقت:{' '}
+                    {formatDuration(dailyCrosswordMeta.completedResult.elapsedSeconds)} · الدقة:{' '}
+                    {dailyCrosswordMeta.completedResult.accuracy}%
+                  </p>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="daily-crossword-btn"
+                  onClick={onStartDailyCrossword}
+                  className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-2.5 text-sm font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-600/40 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950/80"
+                >
+                  <span>العب تحدي اليوم</span>
+                </button>
+              )}
+            </div>
+
+            <div className="rounded-3xl border border-slate-200/80 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/60">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                طريقة اللعب في الكلمات المتقاطعة
+              </h3>
+              <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                <li>
+                  • اضغط على أي خانة بيضاء أو اختر السؤال من القائمة ليتم تمييز حروف الكلمة كاملة.
+                </li>
+                <li>
+                  • انقر مرة أخرى على خانة التقاطع أو زر «تبديل» للتغيير بين الاتجاه الأفقي والرأسي.
+                </li>
+                <li>
+                  • تُوحّد لوحة المفاتيح الحروف المتشابهة (ا/أ/إ/آ، ه/ة، ي/ى، ء/ئ/ؤ) وتكتبها تلقائيًا بشكلها الصحيح.
+                </li>
+                <li>
+                  • جميع المفردات عربية فصحى ومضبوطة، مع حفظ بصمة كل شبكة محليًا لمنع التكرار.
                 </li>
               </ul>
             </div>

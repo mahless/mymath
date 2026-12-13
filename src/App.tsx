@@ -1,5 +1,6 @@
 import { AlertTriangle, X } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CrosswordPlayView } from './components/CrosswordPlayView';
 import { GamePlayView } from './components/GamePlayView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -8,6 +9,15 @@ import { SudokuPlayView } from './components/SudokuPlayView';
 import { TitleScreen } from './components/TitleScreen';
 import { XOPlayView } from './components/XOPlayView';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import {
+  CROSSWORD_DIFFICULTY_META,
+  calculateCrosswordScore,
+  evaluateCrosswordProgress,
+  generateUniqueCrosswordPuzzle,
+  getDailyCrosswordDifficulty,
+  getDailyCrosswordSeed,
+} from './engine/crossword';
+import { ARABIC_CROSSWORD_ALPHABET, resolveCrosswordCharForCell } from './engine/crosswordLexicon';
 import {
   generateUniquePuzzle,
   getDailyOperationAndDifficulty,
@@ -34,10 +44,14 @@ import {
 } from './engine/xo';
 import type {
   CompletedGameResult,
+  CrosswordDirection,
+  CrosswordPuzzle,
+  CrosswordWordSlot,
   DifficultyLevel,
   GameMode,
   OperationType,
   Puzzle,
+  SavedCrosswordState,
   SavedGameState,
   SavedSudokuState,
   SavedXOState,
@@ -51,22 +65,29 @@ import type {
 import {
   DEFAULT_SETTINGS,
   clearAllHistory,
+  clearSeenCrosswordHistoryForTier,
   clearSeenHistoryForTier,
+  deleteActiveCrosswordGame,
   deleteActiveGame,
   deleteActiveSudokuGame,
   deleteActiveXOGame,
   getAllResults,
   getAllSeenRecords,
   getSeenContext,
+  getSeenCrosswordContext,
   getSeenSudokuContext,
   hasCompletedDaily,
+  hasCompletedDailyCrossword,
+  loadActiveCrosswordGame,
   loadActiveGame,
   loadActiveSudokuGame,
   loadActiveXOGame,
   loadSettings,
   markSeenPuzzleCompleted,
+  recordSeenCrosswordPuzzle,
   recordSeenPuzzle,
   recordSeenSudokuPuzzle,
+  saveActiveCrosswordGame,
   saveActiveGame,
   saveActiveSudokuGame,
   saveActiveXOGame,
@@ -90,6 +111,8 @@ export default function App() {
   const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyLevel>('beginner');
   const [selectedSudokuDifficulty, setSelectedSudokuDifficulty] =
     useState<DifficultyLevel>('beginner');
+  const [selectedCrosswordDifficulty, setSelectedCrosswordDifficulty] =
+    useState<DifficultyLevel>('beginner');
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
 
   // Active Math Crossword gameplay state
@@ -109,6 +132,16 @@ export default function App() {
   const [sudokuElapsedSeconds, setSudokuElapsedSeconds] = useState(0);
   const [sudokuHintsRemaining, setSudokuHintsRemaining] = useState(3);
   const [sudokuMistakes, setSudokuMistakes] = useState(0);
+
+  // Active Arabic Crossword gameplay state
+  const [crosswordPuzzle, setCrosswordPuzzle] = useState<CrosswordPuzzle | null>(null);
+  const [crosswordInputs, setCrosswordInputs] = useState<Record<number, string>>({});
+  const [crosswordHintedIndices, setCrosswordHintedIndices] = useState<Set<number>>(new Set());
+  const [crosswordSelectedCellIndex, setCrosswordSelectedCellIndex] = useState<number | null>(null);
+  const [crosswordDirection, setCrosswordDirection] = useState<CrosswordDirection>('across');
+  const [crosswordElapsedSeconds, setCrosswordElapsedSeconds] = useState(0);
+  const [crosswordHintsRemaining, setCrosswordHintsRemaining] = useState(3);
+  const [crosswordMistakes, setCrosswordMistakes] = useState(0);
 
   // Active X.O gameplay state
   const [xoConfig, setXOConfig] = useState<XOGameConfig>({
@@ -136,10 +169,12 @@ export default function App() {
   const [savedGame, setSavedGame] = useState<SavedGameState | null>(null);
   const [savedSudoku, setSavedSudoku] = useState<SavedSudokuState | null>(null);
   const [savedXO, setSavedXO] = useState<SavedXOState | null>(null);
+  const [savedCrossword, setSavedCrossword] = useState<SavedCrosswordState | null>(null);
   const [results, setResults] = useState<CompletedGameResult[]>([]);
   const [seenRecords, setSeenRecords] = useState<SeenPuzzleRecord[]>([]);
   const [statsOpen, setStatsOpen] = useState(false);
   const [exhaustedMessage, setExhaustedMessage] = useState<string | null>(null);
+  const [crosswordExhaustedMessage, setCrosswordExhaustedMessage] = useState<string | null>(null);
   const [exitToastVisible, setExitToastVisible] = useState(false);
   const [playerAlertVisible, setPlayerAlertVisible] = useState(false);
   const isOnline = useOnlineStatus();
@@ -153,13 +188,20 @@ export default function App() {
 
   const todayStr = useMemo(() => getTodayDateString(), []);
   const dailySetup = useMemo(() => getDailyOperationAndDifficulty(todayStr), [todayStr]);
+  const dailyCrosswordDifficulty = useMemo(
+    () => getDailyCrosswordDifficulty(todayStr),
+    [todayStr]
+  );
   const [dailyCompletedResult, setDailyCompletedResult] =
+    useState<CompletedGameResult | null>(null);
+  const [dailyCrosswordCompletedResult, setDailyCrosswordCompletedResult] =
     useState<CompletedGameResult | null>(null);
 
   const prevCompletedEqsRef = useRef<Set<string>>(new Set());
   const prevErrorEqsRef = useRef<Set<string>>(new Set());
   const prevSudokuCompletedRowsRef = useRef<Set<number>>(new Set());
   const prevSudokuCompletedColsRef = useRef<Set<number>>(new Set());
+  const prevCrosswordSolvedWordsRef = useRef<Set<string>>(new Set());
 
   const screenRef = useRef<ScreenMode>(screen);
   const statsOpenRef = useRef<boolean>(statsOpen);
@@ -323,28 +365,39 @@ export default function App() {
     if (settings.theme !== 'system' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onMediaChange = () => applyTheme('system');
-    mq.addEventListener('change', onMediaChange);
-    return () => mq.removeEventListener('change', onMediaChange);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onMediaChange);
+      return () => mq.removeEventListener('change', onMediaChange);
+    }
+    if (typeof mq.addListener === 'function') {
+      mq.addListener(onMediaChange);
+      return () => mq.removeListener(onMediaChange);
+    }
   }, [settings.theme, applyTheme]);
 
   const refreshLibraryData = useCallback(async () => {
-    const [active, activeSudoku, activeXO, allRes, allSeen, dailyDone] = await Promise.all([
-      loadActiveGame('current'),
-      loadActiveSudokuGame(),
-      loadActiveXOGame(),
-      getAllResults(),
-      getAllSeenRecords(),
-      hasCompletedDaily(todayStr),
-    ]);
+    const [active, activeSudoku, activeXO, activeCrossword, allRes, allSeen, dailyDone, dailyCwDone] =
+      await Promise.all([
+        loadActiveGame('current'),
+        loadActiveSudokuGame(),
+        loadActiveXOGame(),
+        loadActiveCrosswordGame(),
+        getAllResults(),
+        getAllSeenRecords(),
+        hasCompletedDaily(todayStr),
+        hasCompletedDailyCrossword(todayStr),
+      ]);
     setSavedGame(active);
     setSavedSudoku(activeSudoku);
     setSavedXO(activeXO);
+    setSavedCrossword(activeCrossword);
     setResults(allRes);
     setSeenRecords(allSeen);
     setDailyCompletedResult(dailyDone);
+    setDailyCrosswordCompletedResult(dailyCwDone);
   }, [todayStr]);
 
-  // Initial load from IndexedDB + ?autostart=1 / ?autostart=xo support
+  // Initial load from IndexedDB + ?autostart=1 / ?autostart=xo / ?autostart=crossword support
   useEffect(() => {
     let cancelled = false;
     const init = async () => {
@@ -354,7 +407,9 @@ export default function App() {
       applyTheme(loadedSettings.theme);
       await refreshLibraryData();
 
-      if (window.location.search.includes('autostart=xo')) {
+      if (window.location.search.includes('autostart=crossword')) {
+        void startNewCrossword('beginner', false, true);
+      } else if (window.location.search.includes('autostart=xo')) {
         startNewXO(undefined, true);
       } else if (window.location.search.includes('autostart=1')) {
         void startNewPuzzle('add', 'beginner', false, true);
@@ -382,6 +437,15 @@ export default function App() {
         (r) => (r.operation as string) === 'sudoku' && r.difficulty === selectedSudokuDifficulty
       ).length,
     [seenRecords, selectedSudokuDifficulty]
+  );
+
+  const seenCrosswordInTier = useMemo(
+    () =>
+      seenRecords.filter(
+        (r) =>
+          (r.operation as string) === 'crossword' && r.difficulty === selectedCrosswordDifficulty
+      ).length,
+    [seenRecords, selectedCrosswordDifficulty]
   );
 
   const showPlayerRequiredAlert = useCallback(() => {
@@ -559,6 +623,87 @@ export default function App() {
     [ensurePlayerReady, xoConfig, pushHistoryLayer, refreshLibraryData]
   );
 
+  const findFirstEmptyCrosswordCell = (
+    p: CrosswordPuzzle,
+    curInputs: Record<number, string>
+  ): { cellIndex: number | null; direction: CrosswordDirection } => {
+    const firstWord = p.words.find((w) => w.direction === 'across') ?? p.words[0];
+    if (firstWord) {
+      const emptyInWord = firstWord.cellIndices.find((idx) => (curInputs[idx] ?? '') === '');
+      return {
+        cellIndex: emptyInWord ?? firstWord.cellIndices[0],
+        direction: firstWord.direction,
+      };
+    }
+    const firstWhite = p.cells.find((c) => !c.isBlack);
+    return { cellIndex: firstWhite ? firstWhite.index : null, direction: 'across' };
+  };
+
+  const startNewCrossword = useCallback(
+    async (diff: DifficultyLevel, isDaily = false, skipNameCheck = false) => {
+      if (!skipNameCheck && !ensurePlayerReady()) return;
+      setCrosswordExhaustedMessage(null);
+      const seenCtx = await getSeenCrosswordContext(diff);
+      const effectiveSeen = isDaily ? new Set<string>() : seenCtx.fingerprints;
+
+      const gen = generateUniqueCrosswordPuzzle({
+        difficulty: diff,
+        seenFingerprints: effectiveSeen,
+        recentStructuralSignatures: seenCtx.recentStructuralSignatures,
+        recentTopologyIds: seenCtx.recentTopologyIds,
+        recentWordCounts: isDaily ? undefined : seenCtx.recentWordCounts,
+        recentCategoryCounts: isDaily ? undefined : seenCtx.recentCategoryCounts,
+        recentClues: isDaily ? undefined : seenCtx.recentClues,
+        seed: isDaily ? getDailyCrosswordSeed(todayStr) : undefined,
+        isDaily,
+        dailyDate: isDaily ? todayStr : undefined,
+      });
+
+      if (!gen.ok) {
+        setCrosswordExhaustedMessage(gen.messageAr);
+        setScreen('title');
+        return;
+      }
+
+      const newPuzzle = gen.puzzle;
+      await recordSeenCrosswordPuzzle(newPuzzle);
+
+      const initialHints = CROSSWORD_DIFFICULTY_META[diff].hintAllowance;
+      const initialFocus = findFirstEmptyCrosswordCell(newPuzzle, {});
+      prevCrosswordSolvedWordsRef.current = new Set();
+
+      setPlayingMode('crossword');
+      setCrosswordPuzzle(newPuzzle);
+      setCrosswordInputs({});
+      setCrosswordHintedIndices(new Set());
+      setCrosswordSelectedCellIndex(initialFocus.cellIndex);
+      setCrosswordDirection(initialFocus.direction);
+      setCrosswordElapsedSeconds(0);
+      setCrosswordHintsRemaining(initialHints);
+      setCrosswordMistakes(0);
+      setVictorySummary(null);
+      setScreen('playing');
+      pushHistoryLayer('playing', 2);
+
+      if (!isDaily) {
+        const snapshot: SavedCrosswordState = {
+          id: 'current_crossword',
+          puzzle: newPuzzle,
+          inputs: {},
+          hintedIndices: [],
+          elapsedSeconds: 0,
+          mistakes: 0,
+          hintsRemaining: initialHints,
+          updatedAt: Date.now(),
+        };
+        await saveActiveCrosswordGame(snapshot);
+      }
+
+      void refreshLibraryData();
+    },
+    [ensurePlayerReady, pushHistoryLayer, refreshLibraryData, todayStr]
+  );
+
   // Live timer during Math Crossword 'playing'
   useEffect(() => {
     if (screen !== 'playing' || playingMode !== 'mathcross' || !puzzle) return;
@@ -576,6 +721,15 @@ export default function App() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [screen, playingMode, sudokuPuzzle]);
+
+  // Live timer during Arabic Crossword 'playing'
+  useEffect(() => {
+    if (screen !== 'playing' || playingMode !== 'crossword' || !crosswordPuzzle) return;
+    const timer = window.setInterval(() => {
+      setCrosswordElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [screen, playingMode, crosswordPuzzle]);
 
   // Live timer during X.O 'playing'
   useEffect(() => {
@@ -651,6 +805,33 @@ export default function App() {
     playingMode,
   ]);
 
+  // Persist active Arabic Crossword progress
+  useEffect(() => {
+    if (!crosswordPuzzle || screen !== 'playing' || playingMode !== 'crossword' || crosswordPuzzle.isDaily) {
+      return;
+    }
+    const state: SavedCrosswordState = {
+      id: 'current_crossword',
+      puzzle: crosswordPuzzle,
+      inputs: crosswordInputs,
+      hintedIndices: Array.from(crosswordHintedIndices),
+      elapsedSeconds: crosswordElapsedSeconds,
+      mistakes: crosswordMistakes,
+      hintsRemaining: crosswordHintsRemaining,
+      updatedAt: Date.now(),
+    };
+    void saveActiveCrosswordGame(state);
+  }, [
+    crosswordPuzzle,
+    crosswordInputs,
+    crosswordHintedIndices,
+    crosswordElapsedSeconds,
+    crosswordMistakes,
+    crosswordHintsRemaining,
+    screen,
+    playingMode,
+  ]);
+
   const progress = useMemo(() => {
     if (!puzzle) {
       return {
@@ -680,6 +861,21 @@ export default function App() {
     }
     return evaluateSudokuProgress(sudokuPuzzle, sudokuInputs);
   }, [sudokuPuzzle, sudokuInputs]);
+
+  const crosswordProgress = useMemo(() => {
+    if (!crosswordPuzzle) {
+      return {
+        allFilled: false,
+        allValid: false,
+        filledCount: 0,
+        totalWhiteCells: 0,
+        solvedWordIds: new Set<string>(),
+        completedWordIds: new Set<string>(),
+        incorrectCellIndices: [],
+      };
+    }
+    return evaluateCrosswordProgress(crosswordPuzzle, crosswordInputs);
+  }, [crosswordPuzzle, crosswordInputs]);
 
   // Handle equation feedback sounds + victory trigger
   const handleVictory = useCallback(
@@ -833,6 +1029,92 @@ export default function App() {
     settings.soundEnabled,
     handleVictory,
     refreshLibraryData,
+  ]);
+
+  const handleCrosswordVictory = useCallback(
+    async (
+      solvedPuzzle: CrosswordPuzzle,
+      finalElapsed: number,
+      finalMistakes: number,
+      usedHints: number
+    ) => {
+      playVictorySound(settings.soundEnabled);
+      const { score, accuracy } = calculateCrosswordScore({
+        puzzle: solvedPuzzle,
+        elapsedSeconds: finalElapsed,
+        mistakes: finalMistakes,
+        hintsUsed: usedHints,
+      });
+
+      setVictorySummary({ score, accuracy, elapsedSeconds: finalElapsed });
+      setScreen('victory');
+
+      await Promise.all([
+        markSeenPuzzleCompleted(solvedPuzzle.fingerprint),
+        saveCompletedResult({
+          puzzleFingerprint: solvedPuzzle.fingerprint,
+          operation: 'add',
+          gameMode: 'crossword',
+          playerName: settings.playerName.trim() || undefined,
+          crosswordSize: solvedPuzzle.rows,
+          difficulty: solvedPuzzle.difficulty,
+          topologyId: solvedPuzzle.topologyId,
+          isDaily: Boolean(solvedPuzzle.isDaily),
+          dailyDate: solvedPuzzle.dailyDate,
+          elapsedSeconds: finalElapsed,
+          score,
+          accuracy,
+          hintsUsed: usedHints,
+          mistakes: finalMistakes,
+          completedAt: Date.now(),
+        }),
+        solvedPuzzle.isDaily ? Promise.resolve() : deleteActiveCrosswordGame(),
+      ]);
+
+      await refreshLibraryData();
+    },
+    [refreshLibraryData, settings.soundEnabled, settings.playerName]
+  );
+
+  // Track Arabic Crossword solved words audio feedback and victory
+  useEffect(() => {
+    if (!crosswordPuzzle || screen !== 'playing' || playingMode !== 'crossword') return;
+
+    let newlySolvedWord = false;
+    for (const wId of crosswordProgress.solvedWordIds) {
+      if (!prevCrosswordSolvedWordsRef.current.has(wId)) {
+        newlySolvedWord = true;
+        break;
+      }
+    }
+    prevCrosswordSolvedWordsRef.current = new Set(crosswordProgress.solvedWordIds);
+
+    if (crosswordProgress.allFilled && crosswordProgress.allValid) {
+      const totalAllowedHints = CROSSWORD_DIFFICULTY_META[crosswordPuzzle.difficulty].hintAllowance;
+      const hintsUsed = Math.max(0, totalAllowedHints - crosswordHintsRemaining);
+      void handleCrosswordVictory(
+        crosswordPuzzle,
+        crosswordElapsedSeconds,
+        crosswordMistakes,
+        hintsUsed
+      );
+      return;
+    }
+
+    if (newlySolvedWord && settings.instantVerify) {
+      playEquationSolvedSound(settings.soundEnabled);
+    }
+  }, [
+    crosswordPuzzle,
+    screen,
+    playingMode,
+    crosswordProgress,
+    crosswordElapsedSeconds,
+    crosswordMistakes,
+    crosswordHintsRemaining,
+    settings.instantVerify,
+    settings.soundEnabled,
+    handleCrosswordVictory,
   ]);
 
   // Track Sudoku completed rows/columns feedback and victory
@@ -1067,6 +1349,244 @@ export default function App() {
     settings.soundEnabled,
   ]);
 
+  const getActiveCrosswordWord = useCallback(
+    (p: CrosswordPuzzle, cellIdx: number | null, dir: CrosswordDirection): CrosswordWordSlot | null => {
+      if (cellIdx === null) return p.words[0] ?? null;
+      const cell = p.cells[cellIdx];
+      if (!cell || cell.isBlack) return p.words[0] ?? null;
+      const id = dir === 'across' ? cell.acrossWordId ?? cell.downWordId : cell.downWordId ?? cell.acrossWordId;
+      return p.words.find((w) => w.id === id) ?? p.words[0] ?? null;
+    },
+    []
+  );
+
+  const handleSelectCrosswordCell = useCallback(
+    (index: number) => {
+      if (!crosswordPuzzle || screen !== 'playing' || playingMode !== 'crossword') return;
+      const cell = crosswordPuzzle.cells[index];
+      if (!cell || cell.isBlack) return;
+
+      if (crosswordSelectedCellIndex === index && cell.acrossWordId && cell.downWordId) {
+        setCrosswordDirection((prev) => (prev === 'across' ? 'down' : 'across'));
+        playTapSound(settings.soundEnabled);
+        return;
+      }
+
+      setCrosswordSelectedCellIndex(index);
+      if (crosswordDirection === 'across' && !cell.acrossWordId && cell.downWordId) {
+        setCrosswordDirection('down');
+      } else if (crosswordDirection === 'down' && !cell.downWordId && cell.acrossWordId) {
+        setCrosswordDirection('across');
+      }
+      playTapSound(settings.soundEnabled);
+    },
+    [crosswordPuzzle, screen, playingMode, crosswordSelectedCellIndex, crosswordDirection, settings.soundEnabled]
+  );
+
+  const handleSelectCrosswordWord = useCallback(
+    (word: CrosswordWordSlot) => {
+      if (!crosswordPuzzle) return;
+      setCrosswordDirection(word.direction);
+      const firstEmpty = word.cellIndices.find((idx) => (crosswordInputs[idx] ?? '') === '');
+      setCrosswordSelectedCellIndex(firstEmpty ?? word.cellIndices[0]);
+      playTapSound(settings.soundEnabled);
+    },
+    [crosswordPuzzle, crosswordInputs, settings.soundEnabled]
+  );
+
+  const handleCrosswordToggleDirection = useCallback(() => {
+    if (!crosswordPuzzle || crosswordSelectedCellIndex === null) return;
+    const cell = crosswordPuzzle.cells[crosswordSelectedCellIndex];
+    if (!cell || !cell.acrossWordId || !cell.downWordId) return;
+    setCrosswordDirection((prev) => (prev === 'across' ? 'down' : 'across'));
+    playTapSound(settings.soundEnabled);
+  }, [crosswordPuzzle, crosswordSelectedCellIndex, settings.soundEnabled]);
+
+  const handleCrosswordChar = useCallback(
+    (ch: string) => {
+      if (
+        !crosswordPuzzle ||
+        crosswordSelectedCellIndex === null ||
+        screen !== 'playing' ||
+        playingMode !== 'crossword'
+      ) {
+        return;
+      }
+      if (!ARABIC_CROSSWORD_ALPHABET.has(ch)) return;
+      const cell = crosswordPuzzle.cells[crosswordSelectedCellIndex];
+      if (!cell || cell.isBlack) return;
+
+      const resolvedChar = resolveCrosswordCharForCell(ch, cell.solution);
+      const nextInputs = { ...crosswordInputs, [cell.index]: resolvedChar };
+      setCrosswordInputs(nextInputs);
+
+      if (resolvedChar !== cell.solution) {
+        setCrosswordMistakes((m) => m + 1);
+        if (settings.instantVerify) {
+          playErrorSound(settings.soundEnabled);
+        } else {
+          playTapSound(settings.soundEnabled);
+        }
+      } else {
+        playTapSound(settings.soundEnabled);
+      }
+
+      // Advance cleanly along active word
+      const word = getActiveCrosswordWord(crosswordPuzzle, cell.index, crosswordDirection);
+      if (word) {
+        const pos = word.cellIndices.indexOf(cell.index);
+        if (pos !== -1) {
+          const nextEmptyAfter = word.cellIndices
+            .slice(pos + 1)
+            .find((idx) => (nextInputs[idx] ?? '') === '');
+          if (nextEmptyAfter !== undefined) {
+            setCrosswordSelectedCellIndex(nextEmptyAfter);
+          } else if (pos + 1 < word.cellIndices.length) {
+            setCrosswordSelectedCellIndex(word.cellIndices[pos + 1]);
+          }
+        }
+      }
+    },
+    [
+      crosswordPuzzle,
+      crosswordSelectedCellIndex,
+      screen,
+      playingMode,
+      crosswordInputs,
+      crosswordDirection,
+      settings.instantVerify,
+      settings.soundEnabled,
+      getActiveCrosswordWord,
+    ]
+  );
+
+  const handleCrosswordBackspace = useCallback(() => {
+    if (
+      !crosswordPuzzle ||
+      crosswordSelectedCellIndex === null ||
+      screen !== 'playing' ||
+      playingMode !== 'crossword'
+    ) {
+      return;
+    }
+    const cell = crosswordPuzzle.cells[crosswordSelectedCellIndex];
+    if (!cell || cell.isBlack) return;
+
+    const curVal = crosswordInputs[cell.index] ?? '';
+    if (curVal !== '') {
+      playTapSound(settings.soundEnabled);
+      setCrosswordInputs((prev) => {
+        const next = { ...prev };
+        delete next[cell.index];
+        return next;
+      });
+      return;
+    }
+
+    // If current cell is empty, step back inside active word and clear previous cell
+    const word = getActiveCrosswordWord(crosswordPuzzle, cell.index, crosswordDirection);
+    if (word) {
+      const pos = word.cellIndices.indexOf(cell.index);
+      if (pos > 0) {
+        const prevIdx = word.cellIndices[pos - 1];
+        playTapSound(settings.soundEnabled);
+        setCrosswordSelectedCellIndex(prevIdx);
+        setCrosswordInputs((prev) => {
+          const next = { ...prev };
+          delete next[prevIdx];
+          return next;
+        });
+      }
+    }
+  }, [
+    crosswordPuzzle,
+    crosswordSelectedCellIndex,
+    screen,
+    playingMode,
+    crosswordInputs,
+    crosswordDirection,
+    settings.soundEnabled,
+    getActiveCrosswordWord,
+  ]);
+
+  const handleCrosswordClearCell = useCallback(() => {
+    if (
+      !crosswordPuzzle ||
+      crosswordSelectedCellIndex === null ||
+      screen !== 'playing' ||
+      playingMode !== 'crossword'
+    ) {
+      return;
+    }
+    const cell = crosswordPuzzle.cells[crosswordSelectedCellIndex];
+    if (!cell || cell.isBlack) return;
+    if ((crosswordInputs[cell.index] ?? '') === '') return;
+
+    playTapSound(settings.soundEnabled);
+    setCrosswordInputs((prev) => {
+      const next = { ...prev };
+      delete next[cell.index];
+      return next;
+    });
+  }, [crosswordPuzzle, crosswordSelectedCellIndex, screen, playingMode, crosswordInputs, settings.soundEnabled]);
+
+  const handleCrosswordUseHint = useCallback(() => {
+    if (
+      !crosswordPuzzle ||
+      screen !== 'playing' ||
+      playingMode !== 'crossword' ||
+      crosswordHintsRemaining <= 0
+    ) {
+      return;
+    }
+
+    let targetIdx: number | null = null;
+    if (crosswordSelectedCellIndex !== null) {
+      const sc = crosswordPuzzle.cells[crosswordSelectedCellIndex];
+      if (sc && !sc.isBlack && crosswordInputs[sc.index] !== sc.solution) {
+        targetIdx = sc.index;
+      }
+    }
+    if (targetIdx === null && crosswordSelectedCellIndex !== null) {
+      const word = getActiveCrosswordWord(crosswordPuzzle, crosswordSelectedCellIndex, crosswordDirection);
+      if (word) {
+        const candInWord = word.cellIndices.find(
+          (idx) => crosswordInputs[idx] !== crosswordPuzzle.cells[idx].solution
+        );
+        if (candInWord !== undefined) targetIdx = candInWord;
+      }
+    }
+    if (targetIdx === null) {
+      const cand = crosswordPuzzle.cells.find(
+        (c) => !c.isBlack && crosswordInputs[c.index] !== c.solution
+      );
+      if (cand) targetIdx = cand.index;
+    }
+    if (targetIdx === null) return;
+
+    const targetCell = crosswordPuzzle.cells[targetIdx];
+    if (!targetCell.solution) return;
+
+    playEquationSolvedSound(settings.soundEnabled);
+    setCrosswordInputs((prev) => ({
+      ...prev,
+      [targetIdx!]: targetCell.solution!,
+    }));
+    setCrosswordHintedIndices((prev) => new Set(prev).add(targetIdx!));
+    setCrosswordHintsRemaining((h) => Math.max(0, h - 1));
+    setCrosswordSelectedCellIndex(targetIdx);
+  }, [
+    crosswordPuzzle,
+    screen,
+    playingMode,
+    crosswordHintsRemaining,
+    crosswordSelectedCellIndex,
+    crosswordInputs,
+    crosswordDirection,
+    settings.soundEnabled,
+    getActiveCrosswordWord,
+  ]);
+
   const commitXOBoardTransition = useCallback(
     (nextGame: XOBoardState) => {
       setXOHintedCell(null);
@@ -1256,7 +1776,9 @@ export default function App() {
           !['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)
         ) {
           e.preventDefault();
-          if (activeHomeTab === 'xo') {
+          if (activeHomeTab === 'crossword') {
+            void startNewCrossword(selectedCrosswordDifficulty, false);
+          } else if (activeHomeTab === 'xo') {
             startNewXO();
           } else if (activeHomeTab === 'sudoku') {
             void startNewSudoku(selectedSudokuDifficulty);
@@ -1279,7 +1801,9 @@ export default function App() {
       if (screen === 'victory' || screen === 'lost') {
         if (e.key === 'Enter') {
           e.preventDefault();
-          if (playingMode === 'sudoku' && sudokuPuzzle) {
+          if (playingMode === 'crossword' && crosswordPuzzle) {
+            void startNewCrossword(crosswordPuzzle.difficulty, false);
+          } else if (playingMode === 'sudoku' && sudokuPuzzle) {
             void startNewSudoku(sudokuPuzzle.difficulty);
           } else if (puzzle) {
             void startNewPuzzle(puzzle.operation, puzzle.difficulty, false);
@@ -1326,6 +1850,51 @@ export default function App() {
         ) {
           e.preventDefault();
           handleXOCellClick(xoSelectedCellIndex);
+        }
+        return;
+      }
+
+      if (playingMode === 'crossword' && crosswordPuzzle) {
+        if (ARABIC_CROSSWORD_ALPHABET.has(e.key)) {
+          e.preventDefault();
+          handleCrosswordChar(e.key);
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          handleCrosswordBackspace();
+        } else if (e.key === 'Delete') {
+          e.preventDefault();
+          handleCrosswordClearCell();
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          handleCrosswordToggleDirection();
+        } else if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+          e.preventDefault();
+          setScreen('paused');
+          pushHistoryLayer('paused', 3);
+        } else if (e.key.toLowerCase() === 'h') {
+          e.preventDefault();
+          handleCrosswordUseHint();
+        } else if (
+          crosswordSelectedCellIndex !== null &&
+          ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
+        ) {
+          e.preventDefault();
+          const cur = crosswordPuzzle.cells[crosswordSelectedCellIndex];
+          if (!cur) return;
+          // Note: dir="rtl" renders col 0 on the right edge, so ArrowLeft increases col (+1) and ArrowRight decreases col (-1)
+          const dr = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+          const dc = e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowRight' ? -1 : 0;
+          let nr = cur.row + dr;
+          let nc = cur.col + dc;
+          while (nr >= 0 && nr < crosswordPuzzle.rows && nc >= 0 && nc < crosswordPuzzle.cols) {
+            const nextCell = crosswordPuzzle.cells[nr * crosswordPuzzle.cols + nc];
+            if (nextCell && !nextCell.isBlack) {
+              setCrosswordSelectedCellIndex(nextCell.index);
+              break;
+            }
+            nr += dr;
+            nc += dc;
+          }
         }
         return;
       }
@@ -1421,16 +1990,20 @@ export default function App() {
     playingMode,
     puzzle,
     sudokuPuzzle,
+    crosswordPuzzle,
     selectedCellIndex,
     sudokuSelectedCellIndex,
+    crosswordSelectedCellIndex,
     selectedOperation,
     selectedDifficulty,
     selectedSudokuDifficulty,
+    selectedCrosswordDifficulty,
     xoGame,
     xoSelectedCellIndex,
     startNewPuzzle,
     startNewSudoku,
     startNewXO,
+    startNewCrossword,
     handleDigit,
     handleBackspace,
     handleClearCell,
@@ -1438,6 +2011,11 @@ export default function App() {
     handleSudokuDigit,
     handleSudokuBackspace,
     handleSudokuUseHint,
+    handleCrosswordChar,
+    handleCrosswordBackspace,
+    handleCrosswordClearCell,
+    handleCrosswordToggleDirection,
+    handleCrosswordUseHint,
     handleXOCellClick,
     handleXOHint,
     pushHistoryLayer,
@@ -1608,15 +2186,59 @@ export default function App() {
     setScreen('playing');
   };
 
+  const handleResumeCrossword = () => {
+    if (!savedCrossword || !ensurePlayerReady()) return;
+    prevCrosswordSolvedWordsRef.current = new Set();
+    const focus = findFirstEmptyCrosswordCell(savedCrossword.puzzle, savedCrossword.inputs);
+    setPlayingMode('crossword');
+    setCrosswordPuzzle(savedCrossword.puzzle);
+    setCrosswordInputs(savedCrossword.inputs);
+    setCrosswordHintedIndices(new Set(savedCrossword.hintedIndices));
+    setCrosswordElapsedSeconds(savedCrossword.elapsedSeconds);
+    setCrosswordMistakes(savedCrossword.mistakes);
+    setCrosswordHintsRemaining(savedCrossword.hintsRemaining);
+    setCrosswordSelectedCellIndex(focus.cellIndex);
+    setCrosswordDirection(focus.direction);
+    setVictorySummary(null);
+    setScreen('playing');
+    pushHistoryLayer('playing', 2);
+  };
+
+  const handleDiscardSavedCrossword = async () => {
+    await deleteActiveCrosswordGame();
+    setSavedCrossword(null);
+  };
+
+  const handleRestartCrossword = () => {
+    if (!crosswordPuzzle) return;
+    prevCrosswordSolvedWordsRef.current = new Set();
+    const focus = findFirstEmptyCrosswordCell(crosswordPuzzle, {});
+    setCrosswordInputs({});
+    setCrosswordHintedIndices(new Set());
+    setCrosswordElapsedSeconds(0);
+    setCrosswordMistakes(0);
+    setCrosswordHintsRemaining(CROSSWORD_DIFFICULTY_META[crosswordPuzzle.difficulty].hintAllowance);
+    setCrosswordSelectedCellIndex(focus.cellIndex);
+    setCrosswordDirection(focus.direction);
+    setScreen('playing');
+  };
+
   const handleResetTierHistory = async () => {
     await clearSeenHistoryForTier(selectedOperation, selectedDifficulty);
     setExhaustedMessage(null);
     await refreshLibraryData();
   };
 
+  const handleResetCrosswordTierHistory = async () => {
+    await clearSeenCrosswordHistoryForTier(selectedCrosswordDifficulty);
+    setCrosswordExhaustedMessage(null);
+    await refreshLibraryData();
+  };
+
   const handleClearResults = async () => {
     await clearAllHistory();
     setExhaustedMessage(null);
+    setCrosswordExhaustedMessage(null);
     await refreshLibraryData();
   };
 
@@ -1624,7 +2246,8 @@ export default function App() {
     screen === 'title' ||
     (playingMode === 'mathcross' && !puzzle) ||
     (playingMode === 'sudoku' && !sudokuPuzzle) ||
-    (playingMode === 'xo' && !xoGame);
+    (playingMode === 'xo' && !xoGame) ||
+    (playingMode === 'crossword' && !crosswordPuzzle);
 
   return (
     <div className="min-h-screen w-full selection:bg-indigo-200 selection:text-indigo-900 dark:selection:bg-indigo-900 dark:selection:text-indigo-100">
@@ -1661,6 +2284,24 @@ export default function App() {
           onResumeXO={handleResumeXO}
           onDiscardSavedXO={() => void handleDiscardSavedXO()}
           savedXO={savedXO}
+          selectedCrosswordDifficulty={selectedCrosswordDifficulty}
+          onSelectCrosswordDifficulty={(diff) => {
+            setSelectedCrosswordDifficulty(diff);
+            setCrosswordExhaustedMessage(null);
+          }}
+          onStartNewCrossword={() => void startNewCrossword(selectedCrosswordDifficulty, false)}
+          onStartDailyCrossword={() => void startNewCrossword(dailyCrosswordDifficulty, true)}
+          onResumeCrossword={handleResumeCrossword}
+          onDiscardSavedCrossword={() => void handleDiscardSavedCrossword()}
+          savedCrossword={savedCrossword}
+          seenCrosswordInTier={seenCrosswordInTier}
+          crosswordExhaustedMessage={crosswordExhaustedMessage}
+          onResetCrosswordTierHistory={() => void handleResetCrosswordTierHistory()}
+          dailyCrosswordMeta={{
+            dateStr: todayStr,
+            difficulty: dailyCrosswordDifficulty,
+            completedResult: dailyCrosswordCompletedResult,
+          }}
           onOpenStats={() => {
             setStatsOpen(true);
             pushHistoryLayer('stats', 2);
@@ -1685,6 +2326,49 @@ export default function App() {
           onSelectPlayer={handleSelectSavedPlayer}
           onRemovePlayer={handleRemoveSavedPlayer}
           onOpenSettings={() => setPlayerAlertVisible(false)}
+          showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
+          onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
+        />
+      ) : playingMode === 'crossword' && crosswordPuzzle ? (
+        <CrosswordPlayView
+          puzzle={crosswordPuzzle}
+          inputs={crosswordInputs}
+          selectedCellIndex={crosswordSelectedCellIndex}
+          activeDirection={crosswordDirection}
+          hintedIndices={crosswordHintedIndices}
+          elapsedSeconds={crosswordElapsedSeconds}
+          hintsRemaining={crosswordHintsRemaining}
+          mistakes={crosswordMistakes}
+          instantVerify={settings.instantVerify}
+          progress={crosswordProgress}
+          gameStatus={screen === 'paused' ? 'paused' : screen === 'victory' ? 'victory' : 'playing'}
+          victorySummary={victorySummary}
+          onSelectCell={handleSelectCrosswordCell}
+          onSelectWord={handleSelectCrosswordWord}
+          onToggleDirection={handleCrosswordToggleDirection}
+          onChar={handleCrosswordChar}
+          onBackspace={handleCrosswordBackspace}
+          onClearCell={handleCrosswordClearCell}
+          onUseHint={handleCrosswordUseHint}
+          onToggleInstantVerify={handleToggleInstantVerify}
+          onPause={() => {
+            setScreen('paused');
+            pushHistoryLayer('paused', 3);
+          }}
+          onResume={() => {
+            setScreen('playing');
+            syncHistoryBackToDepth(2);
+          }}
+          onRestartPuzzle={() => {
+            handleRestartCrossword();
+            syncHistoryBackToDepth(2);
+          }}
+          onNextPuzzle={() => void startNewCrossword(crosswordPuzzle.difficulty, false)}
+          onExitToTitle={() => {
+            setScreen('title');
+            syncHistoryBackToDepth(1);
+            void refreshLibraryData();
+          }}
           showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
           onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
         />

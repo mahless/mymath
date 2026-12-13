@@ -54,20 +54,23 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
   }
 }
 
-try {
-  registerSW({
-    immediate: true,
-    onRegisterError(err) {
-      console.warn('SW registration skipped:', err);
-    },
-  });
-} catch {
-  // Ignore SW registration issues in restricted contexts
+if (!import.meta.env.DEV) {
+  try {
+    registerSW({
+      immediate: true,
+      onRegisterError(err) {
+        console.warn('SW registration skipped:', err);
+      },
+    });
+  } catch {
+    // Ignore SW registration issues in restricted contexts
+  }
 }
 
 // Clear one-time boot recovery guard after successful script evaluation
 try {
   sessionStorage.removeItem('mathcross_cache_recover');
+  sessionStorage.removeItem('mathcross_devsw_cleaned');
 } catch {
   // ignore
 }
@@ -77,3 +80,9 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </AppErrorBoundary>
 );
+
+try {
+  (window as unknown as { __mathcrossMounted?: boolean }).__mathcrossMounted = true;
+} catch {
+  // ignore
+}

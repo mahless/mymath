@@ -16,8 +16,8 @@ export default defineConfig(({ command }) => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'نشط مخك',
-          short_name: 'نشط مخك',
+          name: 'ألعاب العقل',
+          short_name: 'ألعاب العقل',
           description: 'ألغاز و ألعاب كلاسيكيه لتنشيط الذهن تعمل دون إنترنت.',
           dir: 'rtl',
           lang: 'ar',
@@ -87,9 +87,7 @@ export default defineConfig(({ command }) => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
-          suppressWarnings: true,
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

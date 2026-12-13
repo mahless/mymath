@@ -92,6 +92,9 @@ export interface SeenPuzzleRecord {
   difficulty: DifficultyLevel;
   viewedAt: number;
   completed: boolean;
+  words?: string[];
+  clues?: string[];
+  categories?: string[];
 }
 
 export interface SavedGameState {
@@ -105,7 +108,7 @@ export interface SavedGameState {
   updatedAt: number;
 }
 
-export type GameMode = 'mathcross' | 'sudoku' | 'xo';
+export type GameMode = 'mathcross' | 'sudoku' | 'xo' | 'crossword';
 
 export type XOMark = 'X' | 'O';
 export type XOMode = 'ai' | 'pvp';
@@ -195,6 +198,100 @@ export interface SavedSudokuState {
   updatedAt: number;
 }
 
+export type CrosswordDirection = 'across' | 'down';
+
+export interface CrosswordLexiconEntry {
+  word: string;
+  length: number;
+  category:
+    | 'science'
+    | 'geography'
+    | 'nature'
+    | 'animals'
+    | 'plants'
+    | 'history'
+    | 'literature'
+    | 'sports'
+    | 'technology'
+    | 'general';
+  tier: 'common' | 'standard' | 'advanced';
+  clues: { text: string; level: 1 | 2 | 3 }[];
+}
+
+export interface CrosswordCell {
+  index: number;
+  row: number;
+  col: number;
+  isBlack: boolean;
+  solution: string | null;
+  clueNumber?: number;
+  acrossWordId?: string;
+  downWordId?: string;
+}
+
+export interface CrosswordWordSlot {
+  id: string;
+  number: number;
+  direction: CrosswordDirection;
+  startRow: number;
+  startCol: number;
+  length: number;
+  answer: string;
+  clue: string;
+  clueIndex: number;
+  category: CrosswordLexiconEntry['category'];
+  cellIndices: number[];
+}
+
+export interface CrosswordPuzzle {
+  id: string;
+  seed: number;
+  difficulty: DifficultyLevel;
+  topologyId: string;
+  topologyNameAr: string;
+  rows: number;
+  cols: number;
+  cells: CrosswordCell[];
+  words: CrosswordWordSlot[];
+  fingerprint: string;
+  structuralSignature: string;
+  qualityScore: number;
+  isDaily?: boolean;
+  dailyDate?: string;
+}
+
+export type CrosswordGenerationResult =
+  | {
+      ok: true;
+      puzzle: CrosswordPuzzle;
+    }
+  | {
+      ok: false;
+      reason: 'exhausted' | 'generation_failed';
+      messageAr: string;
+    };
+
+export interface CrosswordProgressCheck {
+  allFilled: boolean;
+  allValid: boolean;
+  filledCount: number;
+  totalWhiteCells: number;
+  solvedWordIds: ReadonlySet<string>;
+  completedWordIds: ReadonlySet<string>;
+  incorrectCellIndices: number[];
+}
+
+export interface SavedCrosswordState {
+  id: 'current_crossword';
+  puzzle: CrosswordPuzzle;
+  inputs: Record<number, string>;
+  hintedIndices: number[];
+  elapsedSeconds: number;
+  mistakes: number;
+  hintsRemaining: number;
+  updatedAt: number;
+}
+
 export interface CompletedGameResult {
   id?: number;
   playerName?: string;
@@ -202,6 +299,7 @@ export interface CompletedGameResult {
   sudokuSize?: number;
   xoVariant?: XOVariant;
   xoOpponent?: XOMode;
+  crosswordSize?: number;
   puzzleFingerprint: string;
   operation: OperationType;
   difficulty: DifficultyLevel;

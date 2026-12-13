@@ -20,10 +20,17 @@ const GAME_TABS: { id: StatsGameFilter; label: string }[] = [
   { id: 'mathcross', label: 'ألغاز حسابيه' },
   { id: 'sudoku', label: 'سودوكو' },
   { id: 'xo', label: 'X.O' },
+  { id: 'crossword', label: 'كلمات متقاطعة' },
 ];
 
 function getResultMode(res: CompletedGameResult): GameMode {
-  if (res.gameMode === 'sudoku' || res.gameMode === 'xo') return res.gameMode;
+  if (
+    res.gameMode === 'sudoku' ||
+    res.gameMode === 'xo' ||
+    res.gameMode === 'crossword'
+  ) {
+    return res.gameMode;
+  }
   return 'mathcross';
 }
 
@@ -131,7 +138,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
             <div
               role="tablist"
               aria-label="تصفية الإحصائيات حسب اللعبة"
-              className="grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800/80"
+              className="flex flex-wrap gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800/80 sm:grid sm:grid-cols-5"
             >
               {GAME_TABS.map((tab) => {
                 const active = gameFilter === tab.id;
@@ -146,7 +153,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                       setGameFilter(tab.id);
                       setVisibleCount(5);
                     }}
-                    className={`min-h-[38px] rounded-xl px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
+                    className={`min-h-[38px] flex-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition sm:px-2 ${
                       active
                         ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -300,7 +307,9 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                               }`
                             : res.gameMode === 'sudoku'
                               ? `سودوكو ${res.sudokuSize ?? 9}×${res.sudokuSize ?? 9}`
-                              : OPERATION_META[res.operation]?.labelAr ?? 'لغز'}{' '}
+                              : res.gameMode === 'crossword'
+                                ? `كلمات متقاطعة ${res.crosswordSize ?? 5}×${res.crosswordSize ?? 5}`
+                                : OPERATION_META[res.operation]?.labelAr ?? 'لغز'}{' '}
                           ·{' '}
                           {res.gameMode === 'xo' && res.xoOpponent === 'pvp'
                             ? 'لاعبان'
