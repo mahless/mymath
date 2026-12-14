@@ -71,13 +71,14 @@
 .daily-orbit-gradient {
   background: conic-gradient(
     from 0deg,
-    #fde047 0deg,
-    #facc15 55deg,
-    #f59e0b 125deg,
-    #ea580c 195deg,
-    #9a3412 255deg,
-    #ea580c 310deg,
-    #fde047 360deg
+    #fef9c3 0deg,
+    #fef08a 45deg,
+    #fde047 95deg,
+    #f59e0b 150deg,
+    #ea580c 205deg,
+    #9a3412 260deg,
+    #ea580c 315deg,
+    #fef9c3 360deg
   );
 }
 

@@ -278,19 +278,35 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </header>
         </div>
 
-        {/* Unified Daily Mind Workout Banner with Thin Orbiting Yellow-to-Dark-Orange Glowing Frame */}
+        {/* Unified Daily Mind Workout Banner with 0.5px Orbiting Gradient Frame & Synchronized Gradient Glow */}
         <section
           aria-label="التمرين اليومي الشامل"
           data-testid="daily-workout-card"
-          className="relative mb-5 overflow-hidden rounded-3xl p-[1.5px] shadow-[0_0_20px_rgba(245,158,11,0.24),0_0_10px_rgba(234,88,12,0.18)] dark:shadow-[0_0_24px_rgba(251,191,36,0.32),0_0_14px_rgba(234,88,12,0.26)] sm:mb-6"
+          className="relative isolate mb-5 sm:mb-6"
         >
+          {/* Synchronized Ambient Glow matching the orbiting border gradient */}
           <div
             aria-hidden="true"
-            data-testid="daily-workout-orbit-ring"
-            className="daily-orbit-gradient animate-daily-orbit pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[150%]"
-          />
-          <div className="relative z-10 rounded-[22.5px] bg-white p-4 dark:bg-slate-900 sm:px-6 sm:py-4">
-            <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+            data-testid="daily-workout-orbit-glow"
+            className="pointer-events-none absolute inset-0 -z-10 opacity-60 blur-[6px] dark:opacity-75"
+          >
+            <div className="relative h-full w-full overflow-hidden rounded-3xl">
+              <div className="daily-orbit-gradient animate-daily-orbit absolute left-1/2 top-1/2 aspect-square w-[150%]" />
+            </div>
+          </div>
+
+          {/* Crisp 0.5px Orbiting Gradient Frame */}
+          <div
+            data-testid="daily-workout-frame"
+            className="relative overflow-hidden rounded-3xl p-[0.5px]"
+          >
+            <div
+              aria-hidden="true"
+              data-testid="daily-workout-orbit-ring"
+              className="daily-orbit-gradient animate-daily-orbit pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[150%]"
+            />
+            <div className="relative z-10 rounded-[23.5px] bg-white p-4 dark:bg-slate-900 sm:px-6 sm:py-4">
+              <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
                 <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -380,6 +396,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </button>
               )}
             </div>
+          </div>
           </div>
           </div>
         </section>
