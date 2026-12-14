@@ -47,6 +47,12 @@ interface GamePlayViewProps {
   onExitToTitle: () => void;
   showHeaderOfflineIcon?: boolean;
   onShowOfflineBanner?: () => void;
+  dailyWorkoutStage?: {
+    stage: 1 | 2 | 3;
+    totalStages: 3;
+    cumulativeScore: number;
+    onNextStage: () => void;
+  } | null;
 }
 
 export const GamePlayView: React.FC<GamePlayViewProps> = ({
@@ -74,6 +80,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
   onExitToTitle,
   showHeaderOfflineIcon = false,
   onShowOfflineBanner,
+  dailyWorkoutStage = null,
 }) => {
   const opMeta = OPERATION_META[puzzle.operation];
   const diffMeta = DIFFICULTY_META[puzzle.difficulty];
@@ -121,13 +128,13 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
                   ·
                 </span>
                 <span className="text-indigo-600 dark:text-indigo-400">{diffMeta.labelAr}</span>
-                {puzzle.isDaily && (
+                {(puzzle.isDaily || dailyWorkoutStage) && (
                   <>
                     <span aria-hidden="true" className="text-slate-400">
                       ·
                     </span>
                     <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 sm:text-xs">
-                      يومي
+                      {dailyWorkoutStage ? `التمرين اليومي (${dailyWorkoutStage.stage}/3)` : 'يومي'}
                     </span>
                   </>
                 )}
@@ -142,71 +149,75 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
             </div>
           </div>
 
-          {/* Live Telemetry & Controls */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
-            <div
-              className="flex items-center gap-2 px-1 text-sm font-semibold text-slate-800 dark:text-slate-100"
-              aria-label="الوقت والأخطاء"
-            >
-              <span data-testid="hud-timer" className="font-num text-xs sm:text-base">
-                {formatDuration(elapsedSeconds)}
-              </span>
-              {mistakes > 0 && (
-                <span className="hidden text-xs text-rose-600 dark:text-rose-400 font-num sm:inline">
-                  أخطاء: {mistakes}
-                </span>
+          {/* Live Telemetry & Controls (Top: Eye & Pause, Bottom: Timer & Hints) */}
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={onToggleInstantVerify}
+                aria-pressed={instantVerify}
+                aria-label={instantVerify ? 'إيقاف التحقق التلقائي' : 'تفعيل التحقق التلقائي'}
+                title={instantVerify ? 'التحقق الذكي مفعل' : 'التحقق الذكي متوقف'}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition sm:min-h-[40px] sm:px-3 ${
+                  instantVerify
+                    ? 'border-teal-200 bg-teal-50/80 text-teal-800 dark:border-teal-700/50 dark:bg-teal-950/50 dark:text-teal-300'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                }`}
+              >
+                <Eye className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">تحقق فوري</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onPause}
+                aria-label="إيقاف مؤقت"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-slate-200 text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[40px]"
+              >
+                <Pause className="h-4 w-4" />
+              </button>
+
+              {showHeaderOfflineIcon && (
+                <button
+                  type="button"
+                  data-testid="header-offline-icon"
+                  onClick={onShowOfflineBanner}
+                  title="وضع عدم الاتصال"
+                  aria-label="وضع عدم الاتصال"
+                  className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-amber-300/80 bg-amber-50/90 text-amber-700 transition hover:bg-amber-100 dark:border-amber-600/50 dark:bg-amber-950/60 dark:text-amber-300 sm:min-h-[40px] sm:min-w-[40px]"
+                >
+                  <WifiOff className="h-4 w-4" aria-hidden="true" />
+                </button>
               )}
             </div>
 
-            <button
-              type="button"
-              data-testid="hint-btn"
-              onClick={onUseHint}
-              disabled={hintsRemaining <= 0 || gameStatus !== 'playing'}
-              aria-label={`استخدام تلميح، المتبقي ${hintsRemaining}`}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-amber-200 bg-amber-50/80 px-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:opacity-40 dark:border-amber-700/50 dark:bg-amber-950/50 dark:text-amber-300 sm:min-h-[42px] sm:px-3"
-            >
-              <Lightbulb className="h-4 w-4" aria-hidden="true" />
-              <span className="font-num">{hintsRemaining}</span>
-            </button>
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <div
+                className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 sm:text-sm"
+                aria-label="الوقت والأخطاء"
+              >
+                <span data-testid="hud-timer" className="font-num">
+                  {formatDuration(elapsedSeconds)}
+                </span>
+                {mistakes > 0 && (
+                  <span className="hidden text-xs text-rose-600 dark:text-rose-400 font-num sm:inline">
+                    · أخطاء: {mistakes}
+                  </span>
+                )}
+              </div>
 
-            <button
-              type="button"
-              onClick={onToggleInstantVerify}
-              aria-pressed={instantVerify}
-              aria-label={instantVerify ? 'إيقاف التحقق التلقائي' : 'تفعيل التحقق التلقائي'}
-              title={instantVerify ? 'التحقق الذكي مفعل' : 'التحقق الذكي متوقف'}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2 text-xs font-semibold transition sm:min-h-[42px] sm:px-3 ${
-                instantVerify
-                  ? 'border-teal-200 bg-teal-50/80 text-teal-800 dark:border-teal-700/50 dark:bg-teal-950/50 dark:text-teal-300'
-                  : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
-              }`}
-            >
-              <Eye className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">تحقق فوري</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onPause}
-              aria-label="إيقاف مؤقت"
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-slate-200 text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[42px] sm:min-w-[42px]"
-            >
-              <Pause className="h-4 w-4" />
-            </button>
-
-            {showHeaderOfflineIcon && (
               <button
                 type="button"
-                data-testid="header-offline-icon"
-                onClick={onShowOfflineBanner}
-                title="وضع عدم الاتصال"
-                aria-label="وضع عدم الاتصال"
-                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-amber-300/80 bg-amber-50/90 text-amber-700 transition hover:bg-amber-100 dark:border-amber-600/50 dark:bg-amber-950/60 dark:text-amber-300 sm:min-h-[42px] sm:min-w-[42px]"
+                data-testid="hint-btn"
+                onClick={onUseHint}
+                disabled={hintsRemaining <= 0 || gameStatus !== 'playing'}
+                aria-label={`استخدام تلميح، المتبقي ${hintsRemaining}`}
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/80 px-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:opacity-40 dark:border-amber-700/50 dark:bg-amber-950/50 dark:text-amber-300 sm:min-h-[32px] sm:px-2.5"
               >
-                <WifiOff className="h-4 w-4" aria-hidden="true" />
+                <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="font-num">{hintsRemaining}</span>
               </button>
-            )}
+            </div>
           </div>
         </header>
 
@@ -297,16 +308,18 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
                 className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                <span>إعادة البدء</span>
+                <span>{dailyWorkoutStage ? 'إعادة المرحلة' : 'إعادة البدء'}</span>
               </button>
-              <button
-                type="button"
-                onClick={onNextPuzzle}
-                className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                <span>لغز آخر</span>
-              </button>
+              {!dailyWorkoutStage && (
+                <button
+                  type="button"
+                  onClick={onNextPuzzle}
+                  className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  <span>لغز آخر</span>
+                </button>
+              )}
             </div>
 
             <p className="hidden text-center text-xs text-slate-400 dark:text-slate-500 lg:block">
@@ -371,17 +384,25 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
         >
           <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:p-7">
             <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-              أحسنت! حل متقن
+              {dailyWorkoutStage
+                ? `أنهيت المرحلة ${dailyWorkoutStage.stage} من ${dailyWorkoutStage.totalStages}!`
+                : 'أحسنت! حل متقن'}
             </h2>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              {opMeta.labelAr} · {diffMeta.labelAr} · {puzzle.topologyNameAr}
+              {dailyWorkoutStage
+                ? `التمرين اليومي الشامل · نقاط المرحلة ${victorySummary.score}`
+                : `${opMeta.labelAr} · ${diffMeta.labelAr} · ${puzzle.topologyNameAr}`}
             </p>
 
             <div className="mt-6 grid grid-cols-3 gap-2.5">
               <div className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-800/80">
-                <p className="text-xs text-slate-500 dark:text-slate-400">النقاط</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {dailyWorkoutStage ? 'المجموع حتى الآن' : 'النقاط'}
+                </p>
                 <p className="mt-1 font-num text-xl font-bold text-indigo-600 dark:text-indigo-400">
-                  {victorySummary.score}
+                  {dailyWorkoutStage
+                    ? dailyWorkoutStage.cumulativeScore
+                    : victorySummary.score}
                 </p>
               </div>
               <div className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-800/80">
@@ -399,16 +420,29 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
             </div>
 
             <div className="mt-6 flex flex-col gap-2.5">
-              <button
-                type="button"
-                data-start="true"
-                data-testid="victory-next-btn"
-                onClick={onNextPuzzle}
-                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 font-bold text-white transition hover:bg-indigo-700 dark:bg-indigo-500"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                <span>اللغز التالي</span>
-              </button>
+              {dailyWorkoutStage ? (
+                <button
+                  type="button"
+                  data-start="true"
+                  data-testid="daily-next-stage-btn"
+                  onClick={dailyWorkoutStage.onNextStage}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 font-bold text-white transition hover:bg-indigo-700 dark:bg-indigo-500"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>الانتقال للمرحلة 2: سودوكو صغير</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-start="true"
+                  data-testid="victory-next-btn"
+                  onClick={onNextPuzzle}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 font-bold text-white transition hover:bg-indigo-700 dark:bg-indigo-500"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>اللغز التالي</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onExitToTitle}
@@ -456,17 +490,19 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
                 className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 font-bold text-white transition hover:bg-indigo-700 dark:bg-indigo-500"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                <span>إعادة هذا اللغز</span>
+                <span>{dailyWorkoutStage ? 'إعادة هذه المرحلة' : 'إعادة هذا اللغز'}</span>
               </button>
-              <button
-                type="button"
-                data-testid="gameover-next-btn"
-                onClick={onNextPuzzle}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                <span>لغز جديد</span>
-              </button>
+              {!dailyWorkoutStage && (
+                <button
+                  type="button"
+                  data-testid="gameover-next-btn"
+                  onClick={onNextPuzzle}
+                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  <span>لغز جديد</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onExitToTitle}

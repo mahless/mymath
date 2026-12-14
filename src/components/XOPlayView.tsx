@@ -213,60 +213,64 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            <span
-              data-testid="hud-timer"
-              className="px-1 font-num text-xs font-semibold text-slate-800 dark:text-slate-100 sm:text-base"
-            >
-              {formatDuration(elapsedSeconds)}
-            </span>
-
-            <button
-              type="button"
-              data-testid="xo-hint-btn"
-              onClick={onHint}
-              disabled={!isHumanTurn}
-              aria-label="اقتراح أفضل نقلة"
-              title="اقتراح أفضل نقلة"
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-amber-200 bg-amber-50/80 px-2.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:opacity-40 dark:border-amber-700/50 dark:bg-amber-950/50 dark:text-amber-300 sm:min-h-[42px] sm:px-3"
-            >
-              <Lightbulb className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">اقتراح</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="xo-undo-btn"
-              onClick={onUndo}
-              disabled={!canUndo}
-              aria-label="تراجع عن النقلة"
-              title="تراجع"
-              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-slate-200 text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[42px] sm:min-w-[42px]"
-            >
-              <Undo2 className="h-4 w-4" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={onPause}
-              aria-label="إيقاف مؤقت"
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-slate-200 text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[42px] sm:min-w-[42px]"
-            >
-              <Pause className="h-4 w-4" />
-            </button>
-
-            {showHeaderOfflineIcon && (
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
-                data-testid="header-offline-icon"
-                onClick={onShowOfflineBanner}
-                title="وضع عدم الاتصال"
-                aria-label="وضع عدم الاتصال"
-                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-amber-300/80 bg-amber-50/90 text-amber-700 transition hover:bg-amber-100 dark:border-amber-600/50 dark:bg-amber-950/60 dark:text-amber-300 sm:min-h-[42px] sm:min-w-[42px]"
+                data-testid="xo-undo-btn"
+                onClick={onUndo}
+                disabled={!canUndo}
+                aria-label="تراجع عن النقلة"
+                title="تراجع"
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-slate-200 text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[40px]"
               >
-                <WifiOff className="h-4 w-4" aria-hidden="true" />
+                <Undo2 className="h-4 w-4" aria-hidden="true" />
               </button>
-            )}
+
+              <button
+                type="button"
+                onClick={onPause}
+                aria-label="إيقاف مؤقت"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-slate-200 text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[40px]"
+              >
+                <Pause className="h-4 w-4" />
+              </button>
+
+              {showHeaderOfflineIcon && (
+                <button
+                  type="button"
+                  data-testid="header-offline-icon"
+                  onClick={onShowOfflineBanner}
+                  title="وضع عدم الاتصال"
+                  aria-label="وضع عدم الاتصال"
+                  className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-amber-300/80 bg-amber-50/90 text-amber-700 transition hover:bg-amber-100 dark:border-amber-600/50 dark:bg-amber-950/60 dark:text-amber-300 sm:min-h-[40px] sm:min-w-[40px]"
+                >
+                  <WifiOff className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <span
+                data-testid="hud-timer"
+                className="font-num text-xs font-semibold text-slate-800 dark:text-slate-100 sm:text-sm"
+              >
+                {formatDuration(elapsedSeconds)}
+              </span>
+
+              <button
+                type="button"
+                data-testid="xo-hint-btn"
+                onClick={onHint}
+                disabled={!isHumanTurn}
+                aria-label="اقتراح أفضل نقلة"
+                title="اقتراح أفضل نقلة"
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/80 px-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:opacity-40 dark:border-amber-700/50 dark:bg-amber-950/50 dark:text-amber-300 sm:min-h-[32px] sm:px-2.5"
+              >
+                <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">اقتراح</span>
+              </button>
+            </div>
           </div>
         </header>
 

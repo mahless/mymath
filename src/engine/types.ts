@@ -108,7 +108,32 @@ export interface SavedGameState {
   updatedAt: number;
 }
 
-export type GameMode = 'mathcross' | 'sudoku' | 'xo' | 'crossword';
+export type HomeTabMode = 'mathcross' | 'sudoku' | 'xo' | 'crossword';
+export type GameMode = HomeTabMode | 'daily_workout';
+
+export interface DailyWorkoutStageResult {
+  stage: 1 | 2 | 3;
+  mode: 'mathcross' | 'sudoku' | 'crossword';
+  labelAr: string;
+  score: number;
+  accuracy: number;
+  elapsedSeconds: number;
+  hintsUsed: number;
+  mistakes: number;
+}
+
+export interface DailyWorkoutSession {
+  id: string;
+  dateStr: string;
+  playerName: string;
+  currentStage: 1 | 2 | 3;
+  completedStages: DailyWorkoutStageResult[];
+  status: 'in_progress' | 'completed';
+  totalScore: number;
+  totalElapsedSeconds: number;
+  avgAccuracy: number;
+  completedAt?: number;
+}
 
 export type XOMark = 'X' | 'O';
 export type XOMode = 'ai' | 'pvp';
@@ -311,6 +336,8 @@ export interface CompletedGameResult {
   accuracy: number;
   hintsUsed: number;
   mistakes: number;
+  won?: boolean;
+  dailyStagesCount?: number;
   completedAt: number;
 }
 

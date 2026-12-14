@@ -1,7 +1,9 @@
 import {
   AlertTriangle,
+  Award,
   Bot,
   Calendar,
+  Check,
   Play,
   RotateCcw,
   Settings,
@@ -10,14 +12,15 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CROSSWORD_DIFFICULTY_META } from '../engine/crossword';
+import { DAILY_WORKOUT_STAGES } from '../engine/dailyWorkout';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
 import { SUDOKU_DIFFICULTY_CONFIGS } from '../engine/sudoku';
 import { XO_DIFFICULTY_META, XO_SERIES_META, XO_VARIANT_META } from '../engine/xo';
 import { SettingsModal } from './SettingsModal';
 import type {
-  CompletedGameResult,
+  DailyWorkoutSession,
   DifficultyLevel,
-  GameMode,
+  HomeTabMode,
   OperationType,
   SavedCrosswordState,
   SavedGameState,
@@ -33,14 +36,13 @@ import type {
 } from '../engine/types';
 
 interface TitleScreenProps {
-  activeTab: GameMode;
-  onSelectTab: (tab: GameMode) => void;
+  activeTab: HomeTabMode;
+  onSelectTab: (tab: HomeTabMode) => void;
   selectedOperation: OperationType;
   selectedDifficulty: DifficultyLevel;
   onSelectOperation: (op: OperationType) => void;
   onSelectDifficulty: (diff: DifficultyLevel) => void;
   onStartNewGame: () => void;
-  onStartDailyChallenge: () => void;
   onResumeGame: () => void;
   onDiscardSavedGame: () => void;
   selectedSudokuDifficulty: DifficultyLevel;
@@ -59,27 +61,21 @@ interface TitleScreenProps {
   selectedCrosswordDifficulty: DifficultyLevel;
   onSelectCrosswordDifficulty: (diff: DifficultyLevel) => void;
   onStartNewCrossword: () => void;
-  onStartDailyCrossword: () => void;
   onResumeCrossword: () => void;
   onDiscardSavedCrossword: () => void;
   savedCrossword: SavedCrosswordState | null;
   seenCrosswordInTier: number;
   crosswordExhaustedMessage: string | null;
   onResetCrosswordTierHistory: () => void;
-  dailyCrosswordMeta: {
+  dailyWorkoutMeta: {
     dateStr: string;
-    difficulty: DifficultyLevel;
-    completedResult: CompletedGameResult | null;
+    session: DailyWorkoutSession | null;
+    badgesCount: number;
   };
+  onStartDailyWorkout: () => void;
   onOpenStats: () => void;
   onResetTierHistory: () => void;
   savedGame: SavedGameState | null;
-  dailyMeta: {
-    dateStr: string;
-    operation: OperationType;
-    difficulty: DifficultyLevel;
-    completedResult: CompletedGameResult | null;
-  };
   seenInSelectedTier: number;
   exhaustedMessage: string | null;
   themeMode: ThemeMode;
@@ -107,7 +103,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onSelectOperation,
   onSelectDifficulty,
   onStartNewGame,
-  onStartDailyChallenge,
   onResumeGame,
   onDiscardSavedGame,
   selectedSudokuDifficulty,
@@ -126,18 +121,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   selectedCrosswordDifficulty,
   onSelectCrosswordDifficulty,
   onStartNewCrossword,
-  onStartDailyCrossword,
   onResumeCrossword,
   onDiscardSavedCrossword,
   savedCrossword,
   seenCrosswordInTier,
   crosswordExhaustedMessage,
   onResetCrosswordTierHistory,
-  dailyCrosswordMeta,
+  dailyWorkoutMeta,
+  onStartDailyWorkout,
   onOpenStats,
   onResetTierHistory,
   savedGame,
-  dailyMeta,
   seenInSelectedTier,
   exhaustedMessage,
   themeMode,
@@ -284,7 +278,106 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </header>
         </div>
 
-        {/* Game Mode Tabs Below Sticky Header (Text Only, No Icons) */}
+        {/* Unified Daily Mind Workout Banner */}
+        <section
+          aria-label="التمرين اليومي الشامل"
+          data-testid="daily-workout-card"
+          className="mb-5 rounded-3xl border border-amber-200/90 bg-white p-4 shadow-xs dark:border-amber-700/40 dark:bg-slate-900 sm:mb-6 sm:px-6 sm:py-4"
+        >
+          <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>تحدي العقل اليومي</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-num">{dailyWorkoutMeta.dateStr}</span>
+                {dailyWorkoutMeta.badgesCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 font-num text-amber-800 dark:text-amber-300">
+                      <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {dailyWorkoutMeta.badgesCount === 1
+                          ? 'شارة واحدة'
+                          : dailyWorkoutMeta.badgesCount === 2
+                            ? 'شارتان'
+                            : dailyWorkoutMeta.badgesCount <= 10
+                              ? `${dailyWorkoutMeta.badgesCount} شارات`
+                              : `${dailyWorkoutMeta.badgesCount} شارة`}
+                      </span>
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <h2 className="mt-1 text-base font-bold text-slate-900 dark:text-slate-100 sm:text-lg">
+                التمرين اليومي الشامل
+              </h2>
+
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                {DAILY_WORKOUT_STAGES.map((st, i) => {
+                  const done = dailyWorkoutMeta.session?.completedStages.some(
+                    (cs) => cs.stage === st.stage
+                  );
+                  return (
+                    <React.Fragment key={st.stage}>
+                      {i > 0 && (
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                          ·
+                        </span>
+                      )}
+                      <span
+                        className={`inline-flex items-center gap-1 ${
+                          done ? 'font-semibold text-teal-700 dark:text-teal-300' : ''
+                        }`}
+                      >
+                        {done && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                        <span className="font-num">{st.stage}.</span>
+                        <span>{st.shortLabelAr}</span>
+                      </span>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="shrink-0">
+              {dailyWorkoutMeta.session?.status === 'completed' ? (
+                <div
+                  data-testid="daily-workout-completed-summary"
+                  className="flex items-center gap-3 rounded-2xl border border-teal-200/80 bg-teal-50/80 px-4 py-2.5 text-xs text-teal-900 dark:border-teal-800/50 dark:bg-teal-950/40 dark:text-teal-200"
+                >
+                  <Award className="h-5 w-5 shrink-0 text-amber-500" aria-hidden="true" />
+                  <div>
+                    <p className="font-bold">تم نيل شارة اليوم</p>
+                    <p className="mt-0.5 font-num opacity-90">
+                      {dailyWorkoutMeta.session.totalScore} نقطة ·{' '}
+                      {formatDuration(dailyWorkoutMeta.session.totalElapsedSeconds)} ·{' '}
+                      {dailyWorkoutMeta.session.avgAccuracy}%
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="daily-workout-btn"
+                  onClick={onStartDailyWorkout}
+                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-amber-300 bg-amber-50/90 px-5 py-2.5 text-sm font-bold text-amber-900 transition hover:bg-amber-100 active:scale-[0.99] dark:border-amber-600/50 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950/80 sm:w-auto whitespace-nowrap"
+                >
+                  <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                  <span>
+                    {dailyWorkoutMeta.session &&
+                    dailyWorkoutMeta.session.completedStages.length > 0
+                      ? `متابعة المرحلة ${dailyWorkoutMeta.session.currentStage} من 3`
+                      : 'ابدأ التمرين اليومي'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Game Mode Tabs Below Daily Challenge (Text Only, No Icons) */}
         <div
           role="tablist"
           aria-label="اختيار نمط اللعبة"
@@ -524,47 +617,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </button>
               </div>
             )}
-
-            {/* Daily Challenge Card */}
-            <div
-              data-testid="daily-card"
-              className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                    <Calendar className="h-4 w-4" aria-hidden="true" />
-                    <span>التحدي اليومي</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-num">{dailyMeta.dateStr}</span>
-                  </div>
-                  <h3 className="mt-1.5 text-base font-bold text-slate-900 dark:text-slate-100">
-                    لغز اليوم: {OPERATION_META[dailyMeta.operation].labelAr} (
-                    {DIFFICULTY_META[dailyMeta.difficulty].labelAr})
-                  </h3>
-                </div>
-              </div>
-
-              {dailyMeta.completedResult ? (
-                <div className="mt-3 rounded-2xl bg-teal-50/80 p-3.5 text-xs text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
-                  <p className="font-semibold">أنجزت تحدي اليوم بنجاح</p>
-                  <p className="mt-1 font-num opacity-90">
-                    النتيجة: {dailyMeta.completedResult.score} · الوقت:{' '}
-                    {formatDuration(dailyMeta.completedResult.elapsedSeconds)} · الدقة:{' '}
-                    {dailyMeta.completedResult.accuracy}%
-                  </p>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="daily-challenge-btn"
-                  onClick={onStartDailyChallenge}
-                  className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-2.5 text-sm font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-600/40 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950/80"
-                >
-                  <span>العب تحدي اليوم</span>
-                </button>
-              )}
-            </div>
 
             {/* Minimal Visual Rule Primer */}
             <div className="rounded-3xl border border-slate-200/80 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/60">
@@ -1197,46 +1249,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </button>
               </div>
             )}
-
-            {/* Daily Crossword Challenge Card */}
-            <div
-              data-testid="daily-crossword-card"
-              className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                    <Calendar className="h-4 w-4" aria-hidden="true" />
-                    <span>تحدي اليوم</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-num">{dailyCrosswordMeta.dateStr}</span>
-                  </div>
-                  <h3 className="mt-1.5 text-base font-bold text-slate-900 dark:text-slate-100">
-                    شبكة اليوم ({CROSSWORD_DIFFICULTY_META[dailyCrosswordMeta.difficulty].labelAr})
-                  </h3>
-                </div>
-              </div>
-
-              {dailyCrosswordMeta.completedResult ? (
-                <div className="mt-3 rounded-2xl bg-teal-50/80 p-3.5 text-xs text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
-                  <p className="font-semibold">أنجزت تحدي اليوم بنجاح</p>
-                  <p className="mt-1 font-num opacity-90">
-                    النتيجة: {dailyCrosswordMeta.completedResult.score} · الوقت:{' '}
-                    {formatDuration(dailyCrosswordMeta.completedResult.elapsedSeconds)} · الدقة:{' '}
-                    {dailyCrosswordMeta.completedResult.accuracy}%
-                  </p>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="daily-crossword-btn"
-                  onClick={onStartDailyCrossword}
-                  className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-2.5 text-sm font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-600/40 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950/80"
-                >
-                  <span>العب تحدي اليوم</span>
-                </button>
-              )}
-            </div>
 
             <div className="rounded-3xl border border-slate-200/80 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/60">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">

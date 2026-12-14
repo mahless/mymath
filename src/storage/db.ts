@@ -1,6 +1,9 @@
+import { buildBackupPayload, type MindGamesBackupV1 } from '../engine/backup';
+import { buildDailyWorkoutStorageId } from '../engine/dailyWorkout';
 import type {
   CompletedGameResult,
   CrosswordPuzzle,
+  DailyWorkoutSession,
   DifficultyLevel,
   OperationType,
   Puzzle,
@@ -280,7 +283,8 @@ export async function getAllResults(): Promise<CompletedGameResult[]> {
           (VALID_OPS.has(r.operation) ||
             r.gameMode === 'sudoku' ||
             r.gameMode === 'xo' ||
-            r.gameMode === 'crossword') &&
+            r.gameMode === 'crossword' ||
+            r.gameMode === 'daily_workout') &&
           VALID_DIFFS.has(r.difficulty) &&
           typeof r.completedAt === 'number'
       )
@@ -632,12 +636,179 @@ export async function deleteActiveCrosswordGame(): Promise<void> {
   }
 }
 
+export async function saveDailyWorkoutSession(session: DailyWorkoutSession): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readwrite');
+    tx.objectStore(STORES.ACTIVE).put(session);
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function loadDailyWorkoutSession(
+  dateStr: string,
+  playerName: string
+): Promise<DailyWorkoutSession | null> {
+  try {
+    const db = await openDB();
+    const id = buildDailyWorkoutStorageId(dateStr, playerName);
+    const tx = db.transaction(STORES.ACTIVE, 'readonly');
+    const row = await reqToPromise<DailyWorkoutSession | undefined>(
+      tx.objectStore(STORES.ACTIVE).get(id)
+    );
+    if (!row || typeof row !== 'object' || !Array.isArray(row.completedStages)) {
+      return null;
+    }
+    return row;
+  } catch {
+    return null;
+  }
+}
+
+export async function getAllDailyWorkoutSessions(): Promise<DailyWorkoutSession[]> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.ACTIVE, 'readonly');
+    const all = await reqToPromise<unknown[]>(tx.objectStore(STORES.ACTIVE).getAll());
+    return all.filter(
+      (item): item is DailyWorkoutSession =>
+        Boolean(
+          item &&
+            typeof item === 'object' &&
+            typeof (item as DailyWorkoutSession).id === 'string' &&
+            (item as DailyWorkoutSession).id.startsWith('daily_workout:') &&
+            Array.isArray((item as DailyWorkoutSession).completedStages)
+        )
+    );
+  } catch {
+    return [];
+  }
+}
+
+export async function exportFullBackup(): Promise<MindGamesBackupV1> {
+  const [settings, results, seenRecords, dailyWorkouts] = await Promise.all([
+    loadSettings(),
+    getAllResults(),
+    getAllSeenRecords(),
+    getAllDailyWorkoutSessions(),
+  ]);
+  return buildBackupPayload({
+    settings,
+    results,
+    seenRecords,
+    dailyWorkouts,
+  });
+}
+
+export async function importFullBackup(backup: MindGamesBackupV1): Promise<{
+  importedResults: number;
+  importedSeen: number;
+  importedWorkouts: number;
+  mergedSettings: UserSettings;
+}> {
+  const [existingSettings, existingResults, existingSeen, existingWorkouts] = await Promise.all([
+    loadSettings(),
+    getAllResults(),
+    getAllSeenRecords(),
+    getAllDailyWorkoutSessions(),
+  ]);
+
+  const mergedPlayers = Array.from(
+    new Set([
+      ...(existingSettings.savedPlayers ?? []),
+      ...(backup.settings.savedPlayers ?? []),
+      ...(backup.settings.playerName.trim() ? [backup.settings.playerName.trim()] : []),
+    ])
+  );
+
+  const mergedSettings: UserSettings = {
+    ...existingSettings,
+    playerName: existingSettings.playerName.trim()
+      ? existingSettings.playerName
+      : backup.settings.playerName.trim(),
+    savedPlayers: mergedPlayers,
+  };
+  await saveSettings(mergedSettings);
+
+  const db = await openDB();
+
+  // Deduplicate existing results by (fingerprint + completedAt + gameMode + playerName)
+  const existingResultKeys = new Set(
+    existingResults.map(
+      (r) =>
+        `${r.puzzleFingerprint}::${r.completedAt}::${r.gameMode ?? 'mathcross'}::${(r.playerName ?? '').trim()}`
+    )
+  );
+  const existingSeenMap = new Map(existingSeen.map((s) => [s.fingerprint, s]));
+  const existingWorkoutMap = new Map(existingWorkouts.map((w) => [w.id, w]));
+
+  let importedResults = 0;
+  let importedSeen = 0;
+  let importedWorkouts = 0;
+
+  const tx = db.transaction([STORES.RESULTS, STORES.SEEN, STORES.ACTIVE], 'readwrite');
+  const resultsStore = tx.objectStore(STORES.RESULTS);
+  const seenStore = tx.objectStore(STORES.SEEN);
+  const activeStore = tx.objectStore(STORES.ACTIVE);
+
+  for (const r of backup.results) {
+    const key = `${r.puzzleFingerprint}::${r.completedAt}::${r.gameMode ?? 'mathcross'}::${(r.playerName ?? '').trim()}`;
+    if (!existingResultKeys.has(key)) {
+      existingResultKeys.add(key);
+      const { id: _ignoreId, ...cleanResult } = r;
+      resultsStore.add(cleanResult);
+      importedResults++;
+    }
+  }
+
+  for (const s of backup.seenRecords) {
+    const prev = existingSeenMap.get(s.fingerprint);
+    if (!prev) {
+      seenStore.put(s);
+      existingSeenMap.set(s.fingerprint, s);
+      importedSeen++;
+    } else if (s.completed && !prev.completed) {
+      seenStore.put({ ...prev, completed: true });
+    }
+  }
+
+  for (const w of backup.dailyWorkouts) {
+    const prev = existingWorkoutMap.get(w.id);
+    if (
+      !prev ||
+      (w.status === 'completed' && prev.status !== 'completed') ||
+      w.completedStages.length > prev.completedStages.length
+    ) {
+      activeStore.put(w);
+      importedWorkouts++;
+    }
+  }
+
+  await txDone(tx);
+
+  return {
+    importedResults,
+    importedSeen,
+    importedWorkouts,
+    mergedSettings,
+  };
+}
+
 export async function clearAllHistory(): Promise<void> {
   try {
     const db = await openDB();
-    const tx = db.transaction([STORES.RESULTS, STORES.SEEN], 'readwrite');
+    const tx = db.transaction([STORES.RESULTS, STORES.SEEN, STORES.ACTIVE], 'readwrite');
     tx.objectStore(STORES.RESULTS).clear();
     tx.objectStore(STORES.SEEN).clear();
+    const activeStore = tx.objectStore(STORES.ACTIVE);
+    const activeKeys = await reqToPromise<IDBValidKey[]>(activeStore.getAllKeys());
+    for (const k of activeKeys) {
+      if (typeof k === 'string' && k.startsWith('daily_workout:')) {
+        activeStore.delete(k);
+      }
+    }
     await txDone(tx);
   } catch {
     // ignore

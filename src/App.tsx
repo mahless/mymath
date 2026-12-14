@@ -14,15 +14,21 @@ import {
   calculateCrosswordScore,
   evaluateCrosswordProgress,
   generateUniqueCrosswordPuzzle,
-  getDailyCrosswordDifficulty,
-  getDailyCrosswordSeed,
 } from './engine/crossword';
 import { ARABIC_CROSSWORD_ALPHABET, resolveCrosswordCharForCell } from './engine/crosswordLexicon';
 import {
+  computeDailyWorkoutTotals,
+  createFreshDailyWorkoutSession,
+  getDailyWorkoutCrosswordSeed,
+  getDailyWorkoutMathOperation,
+  getDailyWorkoutSudokuSeed,
+  recordStageInDailyWorkout,
+} from './engine/dailyWorkout';
+import {
   generateUniquePuzzle,
-  getDailyOperationAndDifficulty,
   getTodayDateString,
 } from './engine/generator';
+import { isResultWin } from './engine/stats';
 import { DIFFICULTY_META, MAX_MISTAKES, calculatePuzzleScore } from './engine/scoring';
 import { evaluatePuzzleProgress } from './engine/solver';
 import {
@@ -47,8 +53,10 @@ import type {
   CrosswordDirection,
   CrosswordPuzzle,
   CrosswordWordSlot,
+  DailyWorkoutSession,
   DifficultyLevel,
   GameMode,
+  HomeTabMode,
   OperationType,
   Puzzle,
   SavedCrosswordState,
@@ -71,17 +79,18 @@ import {
   deleteActiveGame,
   deleteActiveSudokuGame,
   deleteActiveXOGame,
+  exportFullBackup,
   getAllResults,
   getAllSeenRecords,
   getSeenContext,
   getSeenCrosswordContext,
   getSeenSudokuContext,
-  hasCompletedDaily,
-  hasCompletedDailyCrossword,
+  importFullBackup,
   loadActiveCrosswordGame,
   loadActiveGame,
   loadActiveSudokuGame,
   loadActiveXOGame,
+  loadDailyWorkoutSession,
   loadSettings,
   markSeenPuzzleCompleted,
   recordSeenCrosswordPuzzle,
@@ -92,6 +101,7 @@ import {
   saveActiveSudokuGame,
   saveActiveXOGame,
   saveCompletedResult,
+  saveDailyWorkoutSession,
   saveSettings,
 } from './storage/db';
 import {
@@ -105,8 +115,8 @@ type ScreenMode = 'title' | 'playing' | 'paused' | 'victory' | 'lost';
 
 export default function App() {
   const [screen, setScreen] = useState<ScreenMode>('title');
-  const [activeHomeTab, setActiveHomeTab] = useState<GameMode>('mathcross');
-  const [playingMode, setPlayingMode] = useState<GameMode>('mathcross');
+  const [activeHomeTab, setActiveHomeTab] = useState<HomeTabMode>('mathcross');
+  const [playingMode, setPlayingMode] = useState<HomeTabMode>('mathcross');
   const [selectedOperation, setSelectedOperation] = useState<OperationType>('add');
   const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyLevel>('beginner');
   const [selectedSudokuDifficulty, setSelectedSudokuDifficulty] =
@@ -187,15 +197,30 @@ export default function App() {
   }, [isOnline]);
 
   const todayStr = useMemo(() => getTodayDateString(), []);
-  const dailySetup = useMemo(() => getDailyOperationAndDifficulty(todayStr), [todayStr]);
-  const dailyCrosswordDifficulty = useMemo(
-    () => getDailyCrosswordDifficulty(todayStr),
-    [todayStr]
-  );
-  const [dailyCompletedResult, setDailyCompletedResult] =
-    useState<CompletedGameResult | null>(null);
-  const [dailyCrosswordCompletedResult, setDailyCrosswordCompletedResult] =
-    useState<CompletedGameResult | null>(null);
+  const [dailyWorkoutSession, setDailyWorkoutSession] = useState<DailyWorkoutSession | null>(null);
+  const [activeDailyWorkout, setActiveDailyWorkout] = useState<DailyWorkoutSession | null>(null);
+  const [dailyWorkoutCompletedSession, setDailyWorkoutCompletedSession] =
+    useState<DailyWorkoutSession | null>(null);
+  const playerNameRef = useRef(settings.playerName);
+  useEffect(() => {
+    playerNameRef.current = settings.playerName;
+  }, [settings.playerName]);
+
+  const dailyBadgesCount = useMemo(() => {
+    const activePlayer = settings.playerName.trim();
+    const dates = new Set<string>();
+    for (const res of results) {
+      if (
+        res.gameMode === 'daily_workout' &&
+        res.dailyDate &&
+        isResultWin(res) &&
+        (!activePlayer || (res.playerName?.trim() || '') === activePlayer)
+      ) {
+        dates.add(res.dailyDate);
+      }
+    }
+    return dates.size;
+  }, [results, settings.playerName]);
 
   const prevCompletedEqsRef = useRef<Set<string>>(new Set());
   const prevErrorEqsRef = useRef<Set<string>>(new Set());
@@ -304,6 +329,8 @@ export default function App() {
         screenRef.current === 'victory' ||
         screenRef.current === 'lost'
       ) {
+        setActiveDailyWorkout(null);
+        setDailyWorkoutCompletedSession(null);
         setScreen('title');
         void refreshLibraryData();
         return;
@@ -375,27 +402,42 @@ export default function App() {
     }
   }, [settings.theme, applyTheme]);
 
-  const refreshLibraryData = useCallback(async () => {
-    const [active, activeSudoku, activeXO, activeCrossword, allRes, allSeen, dailyDone, dailyCwDone] =
-      await Promise.all([
-        loadActiveGame('current'),
-        loadActiveSudokuGame(),
-        loadActiveXOGame(),
-        loadActiveCrosswordGame(),
-        getAllResults(),
-        getAllSeenRecords(),
-        hasCompletedDaily(todayStr),
-        hasCompletedDailyCrossword(todayStr),
-      ]);
-    setSavedGame(active);
-    setSavedSudoku(activeSudoku);
-    setSavedXO(activeXO);
-    setSavedCrossword(activeCrossword);
-    setResults(allRes);
-    setSeenRecords(allSeen);
-    setDailyCompletedResult(dailyDone);
-    setDailyCrosswordCompletedResult(dailyCwDone);
-  }, [todayStr]);
+  const refreshLibraryData = useCallback(
+    async (playerNameOverride?: string) => {
+      const targetPlayer = playerNameOverride ?? playerNameRef.current;
+      const [active, activeSudoku, activeXO, activeCrossword, allRes, allSeen, workoutSession] =
+        await Promise.all([
+          loadActiveGame('current'),
+          loadActiveSudokuGame(),
+          loadActiveXOGame(),
+          loadActiveCrosswordGame(),
+          getAllResults(),
+          getAllSeenRecords(),
+          loadDailyWorkoutSession(todayStr, targetPlayer),
+        ]);
+      setSavedGame(active);
+      setSavedSudoku(activeSudoku);
+      setSavedXO(activeXO);
+      setSavedCrossword(activeCrossword);
+      setResults(allRes);
+      setSeenRecords(allSeen);
+      setDailyWorkoutSession(workoutSession);
+    },
+    [todayStr]
+  );
+
+  // Sync today's Daily Workout session whenever active player changes
+  useEffect(() => {
+    let cancelled = false;
+    void loadDailyWorkoutSession(todayStr, settings.playerName).then((session) => {
+      if (!cancelled) {
+        setDailyWorkoutSession(session);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [todayStr, settings.playerName]);
 
   // Initial load from IndexedDB + ?autostart=1 / ?autostart=xo / ?autostart=crossword support
   useEffect(() => {
@@ -403,9 +445,10 @@ export default function App() {
     const init = async () => {
       const loadedSettings = await loadSettings();
       if (cancelled) return;
+      playerNameRef.current = loadedSettings.playerName;
       setSettings(loadedSettings);
       applyTheme(loadedSettings.theme);
-      await refreshLibraryData();
+      await refreshLibraryData(loadedSettings.playerName);
 
       if (window.location.search.includes('autostart=crossword')) {
         void startNewCrossword('beginner', false, true);
@@ -479,6 +522,8 @@ export default function App() {
   const startNewPuzzle = useCallback(
     async (op: OperationType, diff: DifficultyLevel, isDaily: boolean, skipNameCheck = false) => {
       if (!skipNameCheck && !ensurePlayerReady()) return;
+      setActiveDailyWorkout(null);
+      setDailyWorkoutCompletedSession(null);
       setExhaustedMessage(null);
       const seenCtx = await getSeenContext(op, diff);
 
@@ -546,6 +591,8 @@ export default function App() {
   const startNewSudoku = useCallback(
     async (diff: DifficultyLevel) => {
       if (!ensurePlayerReady()) return;
+      setActiveDailyWorkout(null);
+      setDailyWorkoutCompletedSession(null);
       const seenCtx = await getSeenSudokuContext(diff);
       const newPuzzle = generateSudokuPuzzle({
         difficulty: diff,
@@ -593,6 +640,8 @@ export default function App() {
   const startNewXO = useCallback(
     (overrideConfig?: XOGameConfig, skipNameCheck = false) => {
       if (!skipNameCheck && !ensurePlayerReady()) return;
+      setActiveDailyWorkout(null);
+      setDailyWorkoutCompletedSession(null);
       const cfg = overrideConfig ?? xoConfig;
       const freshBoard = createInitialXOBoard(cfg.variant, 'X');
       const freshScoreboard = createInitialScoreboard();
@@ -642,6 +691,8 @@ export default function App() {
   const startNewCrossword = useCallback(
     async (diff: DifficultyLevel, isDaily = false, skipNameCheck = false) => {
       if (!skipNameCheck && !ensurePlayerReady()) return;
+      setActiveDailyWorkout(null);
+      setDailyWorkoutCompletedSession(null);
       setCrosswordExhaustedMessage(null);
       const seenCtx = await getSeenCrosswordContext(diff);
       const effectiveSeen = isDaily ? new Set<string>() : seenCtx.fingerprints;
@@ -654,7 +705,6 @@ export default function App() {
         recentWordCounts: isDaily ? undefined : seenCtx.recentWordCounts,
         recentCategoryCounts: isDaily ? undefined : seenCtx.recentCategoryCounts,
         recentClues: isDaily ? undefined : seenCtx.recentClues,
-        seed: isDaily ? getDailyCrosswordSeed(todayStr) : undefined,
         isDaily,
         dailyDate: isDaily ? todayStr : undefined,
       });
@@ -704,6 +754,129 @@ export default function App() {
     [ensurePlayerReady, pushHistoryLayer, refreshLibraryData, todayStr]
   );
 
+  const launchDailyWorkoutStage = useCallback(
+    (stage: 1 | 2 | 3, session: DailyWorkoutSession) => {
+      setDailyWorkoutCompletedSession(null);
+      setActiveDailyWorkout({ ...session, currentStage: stage });
+      setVictorySummary(null);
+
+      if (stage === 1) {
+        const op = getDailyWorkoutMathOperation(todayStr);
+        const gen = generateUniquePuzzle({
+          operation: op,
+          difficulty: 'beginner',
+          seenFingerprints: new Set(),
+          isDaily: true,
+          dailyDate: todayStr,
+        });
+        if (!gen.ok) {
+          setExhaustedMessage(gen.messageAr);
+          setActiveDailyWorkout(null);
+          setScreen('title');
+          return;
+        }
+        const newPuzzle = gen.puzzle;
+        const initialHints = DIFFICULTY_META.beginner.hintAllowance;
+        const firstCell = findFirstEmptyCell(newPuzzle, {});
+        prevCompletedEqsRef.current = new Set();
+        prevErrorEqsRef.current = new Set();
+
+        setPlayingMode('mathcross');
+        setPuzzle(newPuzzle);
+        setInputs({});
+        setHintedIndices(new Set());
+        setSelectedCellIndex(firstCell);
+        setElapsedSeconds(0);
+        setHintsRemaining(initialHints);
+        setMistakes(0);
+        setScreen('playing');
+        pushHistoryLayer('playing', 2);
+        return;
+      }
+
+      if (stage === 2) {
+        const newPuzzle = generateSudokuPuzzle({
+          difficulty: 'beginner',
+          seenFingerprints: new Set(),
+          seed: getDailyWorkoutSudokuSeed(todayStr),
+        });
+        const initialHints = SUDOKU_DIFFICULTY_CONFIGS.beginner.hintAllowance;
+        const firstCell = findFirstEmptySudokuCell(newPuzzle, {});
+        prevSudokuCompletedRowsRef.current = new Set();
+        prevSudokuCompletedColsRef.current = new Set();
+
+        setPlayingMode('sudoku');
+        setSudokuPuzzle(newPuzzle);
+        setSudokuInputs({});
+        setSudokuHintedIndices(new Set());
+        setSudokuSelectedCellIndex(firstCell);
+        setSudokuElapsedSeconds(0);
+        setSudokuHintsRemaining(initialHints);
+        setSudokuMistakes(0);
+        setScreen('playing');
+        pushHistoryLayer('playing', 2);
+        return;
+      }
+
+      const gen = generateUniqueCrosswordPuzzle({
+        difficulty: 'beginner',
+        seenFingerprints: new Set(),
+        seed: getDailyWorkoutCrosswordSeed(todayStr),
+        isDaily: true,
+        dailyDate: todayStr,
+      });
+      if (!gen.ok) {
+        setCrosswordExhaustedMessage(gen.messageAr);
+        setActiveDailyWorkout(null);
+        setScreen('title');
+        return;
+      }
+      const newPuzzle = gen.puzzle;
+      const initialHints = CROSSWORD_DIFFICULTY_META.beginner.hintAllowance;
+      const initialFocus = findFirstEmptyCrosswordCell(newPuzzle, {});
+      prevCrosswordSolvedWordsRef.current = new Set();
+
+      setPlayingMode('crossword');
+      setCrosswordPuzzle(newPuzzle);
+      setCrosswordInputs({});
+      setCrosswordHintedIndices(new Set());
+      setCrosswordSelectedCellIndex(initialFocus.cellIndex);
+      setCrosswordDirection(initialFocus.direction);
+      setCrosswordElapsedSeconds(0);
+      setCrosswordHintsRemaining(initialHints);
+      setCrosswordMistakes(0);
+      setScreen('playing');
+      pushHistoryLayer('playing', 2);
+    },
+    [todayStr, pushHistoryLayer]
+  );
+
+  const handleStartDailyWorkout = useCallback(() => {
+    if (!ensurePlayerReady()) return;
+    const baseSession =
+      dailyWorkoutSession && dailyWorkoutSession.status !== 'completed'
+        ? dailyWorkoutSession
+        : createFreshDailyWorkoutSession(todayStr, settings.playerName);
+    const targetStage: 1 | 2 | 3 =
+      dailyWorkoutSession?.status === 'completed' ? 1 : baseSession.currentStage;
+    void saveDailyWorkoutSession(baseSession);
+    setDailyWorkoutSession(baseSession);
+    launchDailyWorkoutStage(targetStage, baseSession);
+  }, [
+    ensurePlayerReady,
+    dailyWorkoutSession,
+    todayStr,
+    settings.playerName,
+    launchDailyWorkoutStage,
+  ]);
+
+  const handleDailyWorkoutNextStage = useCallback(() => {
+    if (!activeDailyWorkout) return;
+    const nextStage: 1 | 2 | 3 =
+      playingMode === 'mathcross' ? 2 : playingMode === 'sudoku' ? 3 : 3;
+    launchDailyWorkoutStage(nextStage, activeDailyWorkout);
+  }, [activeDailyWorkout, playingMode, launchDailyWorkoutStage]);
+
   // Live timer during Math Crossword 'playing'
   useEffect(() => {
     if (screen !== 'playing' || playingMode !== 'mathcross' || !puzzle) return;
@@ -742,7 +915,15 @@ export default function App() {
 
   // Persist active Math Crossword progress periodically & on inputs change
   useEffect(() => {
-    if (!puzzle || screen !== 'playing' || playingMode !== 'mathcross' || puzzle.isDaily) return;
+    if (
+      !puzzle ||
+      screen !== 'playing' ||
+      playingMode !== 'mathcross' ||
+      puzzle.isDaily ||
+      activeDailyWorkout !== null
+    ) {
+      return;
+    }
     const state: SavedGameState = {
       id: 'current',
       puzzle,
@@ -754,11 +935,28 @@ export default function App() {
       updatedAt: Date.now(),
     };
     void saveActiveGame(state);
-  }, [puzzle, inputs, hintedIndices, elapsedSeconds, mistakes, hintsRemaining, screen, playingMode]);
+  }, [
+    puzzle,
+    inputs,
+    hintedIndices,
+    elapsedSeconds,
+    mistakes,
+    hintsRemaining,
+    screen,
+    playingMode,
+    activeDailyWorkout,
+  ]);
 
   // Persist active Sudoku progress periodically & on inputs change
   useEffect(() => {
-    if (!sudokuPuzzle || screen !== 'playing' || playingMode !== 'sudoku') return;
+    if (
+      !sudokuPuzzle ||
+      screen !== 'playing' ||
+      playingMode !== 'sudoku' ||
+      activeDailyWorkout !== null
+    ) {
+      return;
+    }
     const state: SavedSudokuState = {
       id: 'current_sudoku',
       puzzle: sudokuPuzzle,
@@ -807,7 +1005,13 @@ export default function App() {
 
   // Persist active Arabic Crossword progress
   useEffect(() => {
-    if (!crosswordPuzzle || screen !== 'playing' || playingMode !== 'crossword' || crosswordPuzzle.isDaily) {
+    if (
+      !crosswordPuzzle ||
+      screen !== 'playing' ||
+      playingMode !== 'crossword' ||
+      crosswordPuzzle.isDaily ||
+      activeDailyWorkout !== null
+    ) {
       return;
     }
     const state: SavedCrosswordState = {
@@ -891,6 +1095,23 @@ export default function App() {
       setVictorySummary({ score, accuracy, elapsedSeconds: finalElapsed });
       setScreen('victory');
 
+      if (activeDailyWorkout) {
+        const updatedSession = recordStageInDailyWorkout(activeDailyWorkout, {
+          stage: 1,
+          mode: 'mathcross',
+          labelAr: 'شبكة حسابية خفيفة',
+          score,
+          accuracy,
+          elapsedSeconds: finalElapsed,
+          hintsUsed: usedHints,
+          mistakes: finalMistakes,
+        });
+        setActiveDailyWorkout(updatedSession);
+        setDailyWorkoutSession(updatedSession);
+        await saveDailyWorkoutSession(updatedSession);
+        return;
+      }
+
       await Promise.all([
         markSeenPuzzleCompleted(solvedPuzzle.fingerprint),
         saveCompletedResult({
@@ -907,6 +1128,7 @@ export default function App() {
           accuracy,
           hintsUsed: usedHints,
           mistakes: finalMistakes,
+          won: true,
           completedAt: Date.now(),
         }),
         solvedPuzzle.isDaily ? Promise.resolve() : deleteActiveGame('current'),
@@ -914,7 +1136,7 @@ export default function App() {
 
       await refreshLibraryData();
     },
-    [refreshLibraryData, settings.soundEnabled, settings.playerName]
+    [refreshLibraryData, settings.soundEnabled, settings.playerName, activeDailyWorkout]
   );
 
   const handleSudokuVictory = useCallback(
@@ -935,6 +1157,23 @@ export default function App() {
       setVictorySummary({ score, accuracy, elapsedSeconds: finalElapsed });
       setScreen('victory');
 
+      if (activeDailyWorkout) {
+        const updatedSession = recordStageInDailyWorkout(activeDailyWorkout, {
+          stage: 2,
+          mode: 'sudoku',
+          labelAr: 'لغز سودوكو صغير',
+          score,
+          accuracy,
+          elapsedSeconds: finalElapsed,
+          hintsUsed: usedHints,
+          mistakes: finalMistakes,
+        });
+        setActiveDailyWorkout(updatedSession);
+        setDailyWorkoutSession(updatedSession);
+        await saveDailyWorkoutSession(updatedSession);
+        return;
+      }
+
       await Promise.all([
         markSeenPuzzleCompleted(solvedPuzzle.fingerprint),
         saveCompletedResult({
@@ -951,6 +1190,7 @@ export default function App() {
           accuracy,
           hintsUsed: usedHints,
           mistakes: finalMistakes,
+          won: true,
           completedAt: Date.now(),
         }),
         deleteActiveSudokuGame(),
@@ -958,7 +1198,7 @@ export default function App() {
 
       await refreshLibraryData();
     },
-    [refreshLibraryData, settings.soundEnabled, settings.playerName]
+    [refreshLibraryData, settings.soundEnabled, settings.playerName, activeDailyWorkout]
   );
 
   // Track newly completed or errored equations when Math Crossword inputs change
@@ -1009,8 +1249,28 @@ export default function App() {
       playErrorSound(settings.soundEnabled);
 
       if (nextMistakes >= MAX_MISTAKES) {
-        if (!puzzle.isDaily) {
-          void deleteActiveGame('current').then(() => refreshLibraryData());
+        if (!activeDailyWorkout && !puzzle.isDaily) {
+          const totalAllowedHints = DIFFICULTY_META[puzzle.difficulty].hintAllowance;
+          const hintsUsed = Math.max(0, totalAllowedHints - hintsRemaining);
+          void Promise.all([
+            deleteActiveGame('current'),
+            saveCompletedResult({
+              puzzleFingerprint: puzzle.fingerprint,
+              operation: puzzle.operation,
+              gameMode: 'mathcross',
+              playerName: settings.playerName.trim() || undefined,
+              difficulty: puzzle.difficulty,
+              topologyId: puzzle.topologyId,
+              isDaily: false,
+              elapsedSeconds,
+              score: 0,
+              accuracy: 0,
+              hintsUsed,
+              mistakes: nextMistakes,
+              won: false,
+              completedAt: Date.now(),
+            }),
+          ]).then(() => refreshLibraryData());
         }
         setScreen('lost');
       }
@@ -1027,6 +1287,8 @@ export default function App() {
     hintsRemaining,
     settings.instantVerify,
     settings.soundEnabled,
+    settings.playerName,
+    activeDailyWorkout,
     handleVictory,
     refreshLibraryData,
   ]);
@@ -1049,6 +1311,50 @@ export default function App() {
       setVictorySummary({ score, accuracy, elapsedSeconds: finalElapsed });
       setScreen('victory');
 
+      if (activeDailyWorkout) {
+        const updatedSession = recordStageInDailyWorkout(activeDailyWorkout, {
+          stage: 3,
+          mode: 'crossword',
+          labelAr: 'كلمات متقاطعة مصغّرة',
+          score,
+          accuracy,
+          elapsedSeconds: finalElapsed,
+          hintsUsed: usedHints,
+          mistakes: finalMistakes,
+        });
+        setActiveDailyWorkout(updatedSession);
+        setDailyWorkoutSession(updatedSession);
+        setDailyWorkoutCompletedSession(updatedSession);
+
+        const totals = computeDailyWorkoutTotals(updatedSession.completedStages);
+        const totalHints = updatedSession.completedStages.reduce((acc, s) => acc + s.hintsUsed, 0);
+        const totalMistakes = updatedSession.completedStages.reduce((acc, s) => acc + s.mistakes, 0);
+
+        await Promise.all([
+          saveDailyWorkoutSession(updatedSession),
+          saveCompletedResult({
+            puzzleFingerprint: `daily_workout:${todayStr}:${Date.now()}`,
+            operation: getDailyWorkoutMathOperation(todayStr),
+            gameMode: 'daily_workout',
+            playerName: settings.playerName.trim() || undefined,
+            difficulty: 'beginner',
+            topologyId: 'daily_workout_3stages',
+            isDaily: true,
+            dailyDate: todayStr,
+            elapsedSeconds: totals.totalElapsedSeconds,
+            score: totals.totalScore,
+            accuracy: totals.avgAccuracy,
+            hintsUsed: totalHints,
+            mistakes: totalMistakes,
+            won: true,
+            dailyStagesCount: 3,
+            completedAt: Date.now(),
+          }),
+        ]);
+        await refreshLibraryData();
+        return;
+      }
+
       await Promise.all([
         markSeenPuzzleCompleted(solvedPuzzle.fingerprint),
         saveCompletedResult({
@@ -1066,6 +1372,7 @@ export default function App() {
           accuracy,
           hintsUsed: usedHints,
           mistakes: finalMistakes,
+          won: true,
           completedAt: Date.now(),
         }),
         solvedPuzzle.isDaily ? Promise.resolve() : deleteActiveCrosswordGame(),
@@ -1073,7 +1380,7 @@ export default function App() {
 
       await refreshLibraryData();
     },
-    [refreshLibraryData, settings.soundEnabled, settings.playerName]
+    [refreshLibraryData, settings.soundEnabled, settings.playerName, activeDailyWorkout, todayStr]
   );
 
   // Track Arabic Crossword solved words audio feedback and victory
@@ -1264,7 +1571,30 @@ export default function App() {
         setSudokuMistakes(nextMistakes);
         playErrorSound(settings.soundEnabled);
         if (nextMistakes >= MAX_MISTAKES) {
-          void deleteActiveSudokuGame().then(() => refreshLibraryData());
+          if (!activeDailyWorkout) {
+            const totalAllowedHints = SUDOKU_DIFFICULTY_CONFIGS[sudokuPuzzle.difficulty].hintAllowance;
+            const hintsUsed = Math.max(0, totalAllowedHints - sudokuHintsRemaining);
+            void Promise.all([
+              deleteActiveSudokuGame(),
+              saveCompletedResult({
+                puzzleFingerprint: sudokuPuzzle.fingerprint,
+                operation: 'add',
+                gameMode: 'sudoku',
+                playerName: settings.playerName.trim() || undefined,
+                sudokuSize: sudokuPuzzle.size,
+                difficulty: sudokuPuzzle.difficulty,
+                topologyId: `sudoku_${sudokuPuzzle.size}`,
+                isDaily: false,
+                elapsedSeconds: sudokuElapsedSeconds,
+                score: 0,
+                accuracy: 0,
+                hintsUsed,
+                mistakes: nextMistakes,
+                won: false,
+                completedAt: Date.now(),
+              }),
+            ]).then(() => refreshLibraryData());
+          }
           setScreen('lost');
         }
       } else {
@@ -1278,7 +1608,11 @@ export default function App() {
       playingMode,
       sudokuInputs,
       sudokuMistakes,
+      sudokuHintsRemaining,
+      sudokuElapsedSeconds,
+      activeDailyWorkout,
       settings.soundEnabled,
+      settings.playerName,
       refreshLibraryData,
     ]
   );
@@ -1655,6 +1989,7 @@ export default function App() {
           accuracy,
           hintsUsed: xoHintsUsed,
           mistakes: 0,
+          won: didWin,
           completedAt: Date.now(),
         }).then(() => refreshLibraryData());
       }
@@ -1801,7 +2136,23 @@ export default function App() {
       if (screen === 'victory' || screen === 'lost') {
         if (e.key === 'Enter') {
           e.preventDefault();
-          if (playingMode === 'crossword' && crosswordPuzzle) {
+          if (activeDailyWorkout) {
+            if (screen === 'lost') {
+              if (playingMode === 'sudoku') {
+                handleRestartSudoku();
+              } else {
+                handleRestartPuzzle();
+              }
+            } else if (dailyWorkoutCompletedSession) {
+              setActiveDailyWorkout(null);
+              setDailyWorkoutCompletedSession(null);
+              setScreen('title');
+              syncHistoryBackToDepth(1);
+              void refreshLibraryData();
+            } else {
+              handleDailyWorkoutNextStage();
+            }
+          } else if (playingMode === 'crossword' && crosswordPuzzle) {
             void startNewCrossword(crosswordPuzzle.difficulty, false);
           } else if (playingMode === 'sudoku' && sudokuPuzzle) {
             void startNewSudoku(sudokuPuzzle.difficulty);
@@ -1810,6 +2161,8 @@ export default function App() {
           }
         } else if (e.key === 'Escape') {
           e.preventDefault();
+          setActiveDailyWorkout(null);
+          setDailyWorkoutCompletedSession(null);
           setScreen('title');
           syncHistoryBackToDepth(1);
           void refreshLibraryData();
@@ -2021,6 +2374,9 @@ export default function App() {
     pushHistoryLayer,
     syncHistoryBackToDepth,
     refreshLibraryData,
+    activeDailyWorkout,
+    dailyWorkoutCompletedSession,
+    handleDailyWorkoutNextStage,
   ]);
 
   const handleCycleTheme = () => {
@@ -2095,6 +2451,8 @@ export default function App() {
 
   const handleResumeSaved = () => {
     if (!savedGame || !ensurePlayerReady()) return;
+    setActiveDailyWorkout(null);
+    setDailyWorkoutCompletedSession(null);
     prevCompletedEqsRef.current = new Set();
     prevErrorEqsRef.current = new Set();
     setPlayingMode('mathcross');
@@ -2117,6 +2475,8 @@ export default function App() {
 
   const handleResumeSudoku = () => {
     if (!savedSudoku || !ensurePlayerReady()) return;
+    setActiveDailyWorkout(null);
+    setDailyWorkoutCompletedSession(null);
     prevSudokuCompletedRowsRef.current = new Set();
     prevSudokuCompletedColsRef.current = new Set();
     setPlayingMode('sudoku');
@@ -2141,6 +2501,8 @@ export default function App() {
 
   const handleResumeXO = () => {
     if (!savedXO || !ensurePlayerReady()) return;
+    setActiveDailyWorkout(null);
+    setDailyWorkoutCompletedSession(null);
     setPlayingMode('xo');
     setXOConfig(savedXO.config);
     setXOGame(savedXO.game);
@@ -2188,6 +2550,8 @@ export default function App() {
 
   const handleResumeCrossword = () => {
     if (!savedCrossword || !ensurePlayerReady()) return;
+    setActiveDailyWorkout(null);
+    setDailyWorkoutCompletedSession(null);
     prevCrosswordSolvedWordsRef.current = new Set();
     const focus = findFirstEmptyCrosswordCell(savedCrossword.puzzle, savedCrossword.inputs);
     setPlayingMode('crossword');
@@ -2239,7 +2603,27 @@ export default function App() {
     await clearAllHistory();
     setExhaustedMessage(null);
     setCrosswordExhaustedMessage(null);
+    setActiveDailyWorkout(null);
+    setDailyWorkoutCompletedSession(null);
     await refreshLibraryData();
+  };
+
+  const handleExportBackup = async () => {
+    return exportFullBackup();
+  };
+
+  const handleImportBackup = async (
+    backup: Parameters<typeof importFullBackup>[0]
+  ) => {
+    const summary = await importFullBackup(backup);
+    setSettings(summary.mergedSettings);
+    applyTheme(summary.mergedSettings.theme);
+    await refreshLibraryData(summary.mergedSettings.playerName);
+    return {
+      importedResults: summary.importedResults,
+      importedSeen: summary.importedSeen,
+      importedWorkouts: summary.importedWorkouts,
+    };
   };
 
   const isTitleVisible =
@@ -2266,9 +2650,6 @@ export default function App() {
             setExhaustedMessage(null);
           }}
           onStartNewGame={() => void startNewPuzzle(selectedOperation, selectedDifficulty, false)}
-          onStartDailyChallenge={() =>
-            void startNewPuzzle(dailySetup.operation, dailySetup.difficulty, true)
-          }
           onResumeGame={handleResumeSaved}
           onDiscardSavedGame={() => void handleDiscardSaved()}
           selectedSudokuDifficulty={selectedSudokuDifficulty}
@@ -2290,30 +2671,24 @@ export default function App() {
             setCrosswordExhaustedMessage(null);
           }}
           onStartNewCrossword={() => void startNewCrossword(selectedCrosswordDifficulty, false)}
-          onStartDailyCrossword={() => void startNewCrossword(dailyCrosswordDifficulty, true)}
           onResumeCrossword={handleResumeCrossword}
           onDiscardSavedCrossword={() => void handleDiscardSavedCrossword()}
           savedCrossword={savedCrossword}
           seenCrosswordInTier={seenCrosswordInTier}
           crosswordExhaustedMessage={crosswordExhaustedMessage}
           onResetCrosswordTierHistory={() => void handleResetCrosswordTierHistory()}
-          dailyCrosswordMeta={{
+          dailyWorkoutMeta={{
             dateStr: todayStr,
-            difficulty: dailyCrosswordDifficulty,
-            completedResult: dailyCrosswordCompletedResult,
+            session: dailyWorkoutSession,
+            badgesCount: dailyBadgesCount,
           }}
+          onStartDailyWorkout={handleStartDailyWorkout}
           onOpenStats={() => {
             setStatsOpen(true);
             pushHistoryLayer('stats', 2);
           }}
           onResetTierHistory={() => void handleResetTierHistory()}
           savedGame={savedGame}
-          dailyMeta={{
-            dateStr: todayStr,
-            operation: dailySetup.operation,
-            difficulty: dailySetup.difficulty,
-            completedResult: dailyCompletedResult,
-          }}
           seenInSelectedTier={seenInSelectedTier}
           exhaustedMessage={exhaustedMessage}
           themeMode={settings.theme}
@@ -2365,12 +2740,20 @@ export default function App() {
           }}
           onNextPuzzle={() => void startNewCrossword(crosswordPuzzle.difficulty, false)}
           onExitToTitle={() => {
+            setActiveDailyWorkout(null);
+            setDailyWorkoutCompletedSession(null);
             setScreen('title');
             syncHistoryBackToDepth(1);
             void refreshLibraryData();
           }}
           showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
           onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
+          dailyWorkoutStage={
+            activeDailyWorkout
+              ? { stage: 3, totalStages: 3 }
+              : null
+          }
+          dailyWorkoutCompletedSession={dailyWorkoutCompletedSession}
         />
       ) : playingMode === 'xo' && xoGame ? (
         <XOPlayView
@@ -2439,12 +2822,24 @@ export default function App() {
           }}
           onNextPuzzle={() => void startNewSudoku(sudokuPuzzle.difficulty)}
           onExitToTitle={() => {
+            setActiveDailyWorkout(null);
+            setDailyWorkoutCompletedSession(null);
             setScreen('title');
             syncHistoryBackToDepth(1);
             void refreshLibraryData();
           }}
           showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
           onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
+          dailyWorkoutStage={
+            activeDailyWorkout
+              ? {
+                  stage: 2,
+                  totalStages: 3,
+                  cumulativeScore: activeDailyWorkout.totalScore,
+                  onNextStage: handleDailyWorkoutNextStage,
+                }
+              : null
+          }
         />
       ) : (
         <GamePlayView
@@ -2481,12 +2876,24 @@ export default function App() {
             void startNewPuzzle(puzzle!.operation, puzzle!.difficulty, false)
           }
           onExitToTitle={() => {
+            setActiveDailyWorkout(null);
+            setDailyWorkoutCompletedSession(null);
             setScreen('title');
             syncHistoryBackToDepth(1);
             void refreshLibraryData();
           }}
           showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
           onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
+          dailyWorkoutStage={
+            activeDailyWorkout
+              ? {
+                  stage: 1,
+                  totalStages: 3,
+                  cumulativeScore: activeDailyWorkout.totalScore,
+                  onNextStage: handleDailyWorkoutNextStage,
+                }
+              : null
+          }
         />
       )}
 
@@ -2497,6 +2904,8 @@ export default function App() {
           syncHistoryBackToDepth(1);
         }}
         onClearResults={() => void handleClearResults()}
+        onExportBackup={handleExportBackup}
+        onImportBackup={handleImportBackup}
         results={results}
         seenRecords={seenRecords}
         currentPlayerName={settings.playerName}

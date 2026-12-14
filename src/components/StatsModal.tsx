@@ -1,6 +1,16 @@
-import { ChevronDown, Trash2, User, X } from 'lucide-react';
+import { Award, ChevronDown, Download, Trash2, Upload, User, X } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type MindGamesBackupV1,
+  parseAndValidateBackup,
+  serializeBackup,
+} from '../engine/backup';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
+import {
+  computeDifficultyPersonalBests,
+  computeStatsSummary,
+  isResultWin,
+} from '../engine/stats';
 import { XO_VARIANT_META } from '../engine/xo';
 import type { CompletedGameResult, GameMode, SeenPuzzleRecord } from '../engine/types';
 
@@ -8,6 +18,10 @@ interface StatsModalProps {
   open: boolean;
   onClose: () => void;
   onClearResults: () => void;
+  onExportBackup: () => Promise<MindGamesBackupV1>;
+  onImportBackup: (
+    backup: MindGamesBackupV1
+  ) => Promise<{ importedResults: number; importedSeen: number; importedWorkouts: number }>;
   results: CompletedGameResult[];
   seenRecords: SeenPuzzleRecord[];
   currentPlayerName?: string;
@@ -17,6 +31,7 @@ type StatsGameFilter = 'all' | GameMode;
 
 const GAME_TABS: { id: StatsGameFilter; label: string }[] = [
   { id: 'all', label: 'الكل' },
+  { id: 'daily_workout', label: 'التمرين اليومي' },
   { id: 'mathcross', label: 'ألغاز حسابيه' },
   { id: 'sudoku', label: 'سودوكو' },
   { id: 'xo', label: 'X.O' },
@@ -25,6 +40,7 @@ const GAME_TABS: { id: StatsGameFilter; label: string }[] = [
 
 function getResultMode(res: CompletedGameResult): GameMode {
   if (
+    res.gameMode === 'daily_workout' ||
     res.gameMode === 'sudoku' ||
     res.gameMode === 'xo' ||
     res.gameMode === 'crossword'
@@ -38,6 +54,8 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   open,
   onClose,
   onClearResults,
+  onExportBackup,
+  onImportBackup,
   results,
   seenRecords,
   currentPlayerName = '',
@@ -46,6 +64,12 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [gameFilter, setGameFilter] = useState<StatsGameFilter>('all');
   const [playerFilter, setPlayerFilter] = useState<string>('all');
+  const [backupStatus, setBackupStatus] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const wasOpenRef = useRef(false);
 
   const knownPlayers = useMemo(() => {
@@ -64,6 +88,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
       setVisibleCount(5);
       setConfirmDelete(false);
       setGameFilter('all');
+      setBackupStatus(null);
       const activeTrimmed = currentPlayerName.trim();
       const hasResultsForActive =
         activeTrimmed.length > 0 &&
@@ -86,18 +111,71 @@ export const StatsModal: React.FC<StatsModalProps> = ({
     });
   }, [results, gameFilter, playerFilter]);
 
-  const summary = useMemo(() => {
-    const completedCount = filteredResults.length;
-    const bestScore = completedCount > 0 ? Math.max(...filteredResults.map((r) => r.score)) : 0;
-    const avgAccuracy =
-      completedCount > 0
-        ? Math.round(filteredResults.reduce((acc, r) => acc + r.accuracy, 0) / completedCount)
-        : 0;
-    const bestTime =
-      completedCount > 0 ? Math.min(...filteredResults.map((r) => r.elapsedSeconds)) : null;
+  const summary = useMemo(() => computeStatsSummary(filteredResults), [filteredResults]);
+  const difficultyBests = useMemo(
+    () => computeDifficultyPersonalBests(filteredResults),
+    [filteredResults]
+  );
 
-    return { completedCount, bestScore, avgAccuracy, bestTime };
-  }, [filteredResults]);
+  const handleExportClick = async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    setBackupStatus(null);
+    try {
+      const payload = await onExportBackup();
+      const jsonText = serializeBackup(payload);
+      const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `mind-games-backup-${dateStamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setBackupStatus({
+        type: 'success',
+        text: `تم تصدير النسخة الاحتياطية (${payload.results.length} نتيجة، ${payload.seenRecords.length} لغزًا).`,
+      });
+    } catch {
+      setBackupStatus({
+        type: 'error',
+        text: 'تعذّر تصدير النسخة الاحتياطية. حاول مرة أخرى.',
+      });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setBackupBusy(true);
+    setBackupStatus(null);
+    try {
+      const text = await file.text();
+      const parsed = parseAndValidateBackup(text);
+      if (!parsed.ok) {
+        setBackupStatus({ type: 'error', text: parsed.errorAr });
+        return;
+      }
+      const imported = await onImportBackup(parsed.data);
+      setBackupStatus({
+        type: 'success',
+        text: `تم استيراد ${imported.importedResults} نتيجة و${imported.importedSeen} لغزًا إلى جهازك بنجاح.`,
+      });
+    } catch {
+      setBackupStatus({
+        type: 'error',
+        text: 'تعذّر قراءة ملف النسخة الاحتياطية المختار.',
+      });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   if (!open) return null;
 
@@ -112,11 +190,11 @@ export const StatsModal: React.FC<StatsModalProps> = ({
       data-testid="stats-modal"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              الإحصائيات
+              الإحصائيات والنسخ الاحتياطي
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-num">
               بيانات محفوظة محليًا · {seenRecords.length} ألغاز مشاهدة في السجل
@@ -138,7 +216,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
             <div
               role="tablist"
               aria-label="تصفية الإحصائيات حسب اللعبة"
-              className="flex flex-wrap gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800/80 sm:grid sm:grid-cols-5"
+              className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800/80 sm:grid-cols-6"
             >
               {GAME_TABS.map((tab) => {
                 const active = gameFilter === tab.id;
@@ -153,7 +231,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                       setGameFilter(tab.id);
                       setVisibleCount(5);
                     }}
-                    className={`min-h-[38px] flex-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition sm:px-2 ${
+                    className={`min-h-[36px] rounded-xl px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition sm:text-xs ${
                       active
                         ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -196,41 +274,187 @@ export const StatsModal: React.FC<StatsModalProps> = ({
           </div>
 
           {/* Summary Grid */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <p className="text-xs text-slate-500 dark:text-slate-400">المكتملة</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">الجولات الناجحة</p>
               <p
                 data-testid="stats-summary-completed"
                 className="mt-1 font-num text-xl font-bold text-slate-900 dark:text-slate-100"
               >
-                {summary.completedCount}
+                {summary.winsCount}
+                {summary.totalCount > summary.winsCount && (
+                  <span className="mr-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">
+                    من {summary.totalCount}
+                  </span>
+                )}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
+              <p className="text-xs text-slate-500 dark:text-slate-400">نسبة الفوز</p>
+              <p
+                data-testid="stats-summary-winrate"
+                className="mt-1 font-num text-xl font-bold text-emerald-600 dark:text-emerald-400"
+              >
+                {summary.winRate !== null ? `${summary.winRate}%` : '--'}
               </p>
             </div>
             <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
               <p className="text-xs text-slate-500 dark:text-slate-400">متوسط الدقة</p>
               <p className="mt-1 font-num text-xl font-bold text-indigo-600 dark:text-indigo-400">
-                {summary.completedCount > 0 ? `${summary.avgAccuracy}%` : '--'}
+                {summary.totalCount > 0 ? `${summary.avgAccuracy}%` : '--'}
               </p>
             </div>
             <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <p className="text-xs text-slate-500 dark:text-slate-400">أفضل نتيجة</p>
-              <p className="mt-1 font-num text-xl font-bold text-teal-600 dark:text-teal-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">أفضل رقم شخصي</p>
+              <p
+                data-testid="stats-summary-bestscore"
+                className="mt-1 font-num text-xl font-bold text-teal-600 dark:text-teal-400"
+              >
                 {summary.bestScore}
               </p>
             </div>
             <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
               <p className="text-xs text-slate-500 dark:text-slate-400">أسرع حل</p>
-              <p className="mt-1 font-num text-xl font-bold text-slate-900 dark:text-slate-100">
+              <p
+                data-testid="stats-summary-besttime"
+                className="mt-1 font-num text-xl font-bold text-slate-900 dark:text-slate-100"
+              >
                 {summary.bestTime !== null ? formatDuration(summary.bestTime) : '--:--'}
               </p>
             </div>
+            <div className="rounded-2xl bg-amber-50/80 p-3.5 dark:bg-amber-950/30">
+              <p className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
+                <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>شارات العقل اليومية</span>
+              </p>
+              <p
+                data-testid="stats-summary-badges"
+                className="mt-1 font-num text-xl font-bold text-amber-700 dark:text-amber-300"
+              >
+                {summary.dailyBadgesCount}
+              </p>
+            </div>
+          </div>
+
+          {/* Per-Difficulty Personal Bests */}
+          <div data-testid="stats-difficulty-bests">
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                أفضل رقم شخصي حسب الصعوبة
+              </h3>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                النقاط · أسرع وقت · الفوز
+              </span>
+            </div>
+            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-100 bg-slate-50/50 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-800/30">
+              {difficultyBests.map((row) => (
+                <div
+                  key={row.difficulty}
+                  data-testid={`stats-diff-row-${row.difficulty}`}
+                  className="grid grid-cols-4 items-center gap-2 px-4 py-2.5 text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-slate-800 dark:text-slate-100">
+                      {row.labelAr}
+                    </p>
+                    <p className="font-num text-[11px] text-slate-500 dark:text-slate-400">
+                      {row.totalCount > 0 ? `${row.winsCount}/${row.totalCount}` : 'لم يُلعب'}
+                    </p>
+                  </div>
+                  <div className="text-center font-num">
+                    <span className="block text-[10px] text-slate-400 dark:text-slate-500">
+                      أفضل نقاط
+                    </span>
+                    <span className="font-bold text-teal-600 dark:text-teal-400">
+                      {row.bestScore !== null ? row.bestScore : '--'}
+                    </span>
+                  </div>
+                  <div className="text-center font-num">
+                    <span className="block text-[10px] text-slate-400 dark:text-slate-500">
+                      أسرع وقت
+                    </span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {row.bestTime !== null ? formatDuration(row.bestTime) : '--:--'}
+                    </span>
+                  </div>
+                  <div className="text-left font-num">
+                    <span className="block text-[10px] text-slate-400 dark:text-slate-500">
+                      نسبة الفوز
+                    </span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                      {row.winRate !== null ? `${row.winRate}%` : '--'}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Device Transfer Backup Export / Import */}
+          <div
+            data-testid="stats-backup-section"
+            className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  النسخ الاحتياطي ونقل السجل
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  احفظ ملف السجل والشارات لاستعادتها عند تغيير الهاتف أو المتصفح.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="export-backup-btn"
+                  disabled={backupBusy}
+                  onClick={() => void handleExportClick()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>تصدير السجل</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="import-backup-btn"
+                  disabled={backupBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>استيراد السجل</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  data-testid="import-backup-input"
+                  onChange={(e) => void handleFileChange(e)}
+                  className="hidden"
+                />
+              </div>
+            </div>
+            {backupStatus && (
+              <p
+                role="status"
+                data-testid="backup-status-msg"
+                className={`mt-2.5 text-xs font-semibold ${
+                  backupStatus.type === 'success'
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                {backupStatus.text}
+              </p>
+            )}
           </div>
 
           {/* Recent Completed Results */}
           <div>
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                أحدث النتائج المكتملة
+                أحدث النتائج المسجلة
               </h3>
 
               {(results.length > 0 || seenRecords.length > 0) && !confirmDelete && (
@@ -291,46 +515,67 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   data-testid="stats-results-list"
                   className="mt-2.5 divide-y divide-slate-100 rounded-2xl border border-slate-100 dark:divide-slate-800 dark:border-slate-800"
                 >
-                  {visibleResults.map((res, idx) => (
-                    <div
-                      key={res.id ?? idx}
-                      data-testid="stats-result-item"
-                      className="flex items-center justify-between px-4 py-3 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold text-slate-900 dark:text-slate-100">
-                          {res.gameMode === 'xo'
-                            ? `X.O · ${
-                                res.xoVariant
-                                  ? XO_VARIANT_META[res.xoVariant]?.labelAr
-                                  : 'كلاسيك 3×3'
-                              }`
-                            : res.gameMode === 'sudoku'
-                              ? `سودوكو ${res.sudokuSize ?? 9}×${res.sudokuSize ?? 9}`
-                              : res.gameMode === 'crossword'
-                                ? `كلمات متقاطعة ${res.crosswordSize ?? 5}×${res.crosswordSize ?? 5}`
-                                : OPERATION_META[res.operation]?.labelAr ?? 'لغز'}{' '}
-                          ·{' '}
-                          {res.gameMode === 'xo' && res.xoOpponent === 'pvp'
-                            ? 'لاعبان'
-                            : DIFFICULTY_META[res.difficulty]?.labelAr ?? res.difficulty}
-                          {res.isDaily ? ' · تحدي اليوم' : ''}
-                          {res.playerName?.trim() ? (
-                            <>
-                              {' · '}
-                              <bdi>{res.playerName.trim()}</bdi>
-                            </>
-                          ) : null}
-                        </p>
-                        <p className="mt-0.5 text-slate-500 dark:text-slate-400 font-num">
-                          الدقة {res.accuracy}% · الوقت {formatDuration(res.elapsedSeconds)}
-                        </p>
+                  {visibleResults.map((res, idx) => {
+                    const won = isResultWin(res);
+                    const modeLabel =
+                      res.gameMode === 'daily_workout'
+                        ? `التمرين اليومي الشامل (${res.dailyStagesCount ?? 3} مراحل)`
+                        : res.gameMode === 'xo'
+                          ? `X.O · ${
+                              res.xoVariant
+                                ? XO_VARIANT_META[res.xoVariant]?.labelAr
+                                : 'كلاسيك 3×3'
+                            }`
+                          : res.gameMode === 'sudoku'
+                            ? `سودوكو ${res.sudokuSize ?? 9}×${res.sudokuSize ?? 9}`
+                            : res.gameMode === 'crossword'
+                              ? `كلمات متقاطعة ${res.crosswordSize ?? 5}×${res.crosswordSize ?? 5}`
+                              : OPERATION_META[res.operation]?.labelAr ?? 'لغز';
+
+                    return (
+                      <div
+                        key={res.id ?? idx}
+                        data-testid="stats-result-item"
+                        className="flex items-center justify-between px-4 py-3 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-slate-900 dark:text-slate-100">
+                            {modeLabel}
+                            {res.gameMode !== 'daily_workout' && (
+                              <>
+                                {' · '}
+                                {res.gameMode === 'xo' && res.xoOpponent === 'pvp'
+                                  ? 'لاعبان'
+                                  : DIFFICULTY_META[res.difficulty]?.labelAr ?? res.difficulty}
+                              </>
+                            )}
+                            {res.gameMode === 'daily_workout' && res.dailyDate
+                              ? ` · ${res.dailyDate}`
+                              : ''}
+                            {res.playerName?.trim() ? (
+                              <>
+                                {' · '}
+                                <bdi>{res.playerName.trim()}</bdi>
+                              </>
+                            ) : null}
+                          </p>
+                          <p className="mt-0.5 text-slate-500 dark:text-slate-400 font-num">
+                            {won ? `الدقة ${res.accuracy}%` : 'لم تكتمل'} · الوقت{' '}
+                            {formatDuration(res.elapsedSeconds)}
+                          </p>
+                        </div>
+                        <span
+                          className={`font-num text-sm font-bold ${
+                            won
+                              ? 'text-indigo-600 dark:text-indigo-400'
+                              : 'text-rose-500 dark:text-rose-400'
+                          }`}
+                        >
+                          {won ? `${res.score} نقطة` : 'خسارة'}
+                        </span>
                       </div>
-                      <span className="font-num text-sm font-bold text-indigo-600 dark:text-indigo-400">
-                        {res.score} نقطة
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {remainingCount > 0 && (
