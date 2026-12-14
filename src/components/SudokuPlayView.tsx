@@ -32,7 +32,7 @@ interface SudokuPlayViewProps {
   onSelectCell: (index: number) => void;
   onDigit: (digit: string) => void;
   onBackspace: () => void;
-  onClearCell: () => void;
+  onClearCell?: () => void;
   onUseHint: () => void;
   onToggleInstantVerify: () => void;
   onPause: () => void;
@@ -65,7 +65,6 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
   onSelectCell,
   onDigit,
   onBackspace,
-  onClearCell,
   onUseHint,
   onToggleInstantVerify,
   onPause,
@@ -121,13 +120,13 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
                     <span aria-hidden="true" className="text-slate-400">
                       ·
                     </span>
-                    <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 sm:text-xs">
+                    <span className="text-[13px] font-semibold text-amber-600 dark:text-amber-400 sm:text-xs">
                       التمرين اليومي ({dailyWorkoutStage.stage}/3)
                     </span>
                   </>
                 )}
               </div>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs font-num">
+              <p className="truncate text-[13px] text-slate-500 dark:text-slate-400 sm:text-xs font-num">
                 {puzzle.size}×{puzzle.size} · {progress.filledCount}/{progress.totalCells} خانة
               </p>
             </div>
@@ -245,10 +244,10 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
                     );
                   })}
                 </div>
-                <span aria-hidden="true" className="text-[11px] text-slate-300 dark:text-slate-700">
+                <span aria-hidden="true" className="text-[13px] text-slate-300 dark:text-slate-700">
                   ·
                 </span>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 sm:text-xs">
+                <p className="text-[13px] text-slate-400 dark:text-slate-500 sm:text-xs">
                   أرقام 1 إلى {puzzle.size} دون تكرار في الصف أو العمود أو المربع
                 </p>
               </div>
@@ -279,29 +278,10 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
               hideZero
               onDigit={onDigit}
               onBackspace={onBackspace}
-              onClear={onClearCell}
+              onRestart={onRestartPuzzle}
+              restartLabel={dailyWorkoutStage ? 'إعادة المرحلة' : 'إعادة البدء'}
+              onNextPuzzle={dailyWorkoutStage ? undefined : onNextPuzzle}
             />
-
-            <div className="mx-auto flex w-full max-w-sm items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={onRestartPuzzle}
-                className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                <span>{dailyWorkoutStage ? 'إعادة المرحلة' : 'إعادة البدء'}</span>
-              </button>
-              {!dailyWorkoutStage && (
-                <button
-                  type="button"
-                  onClick={onNextPuzzle}
-                  className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  <span>لغز آخر</span>
-                </button>
-              )}
-            </div>
 
             <p className="hidden text-center text-xs text-slate-400 dark:text-slate-500 lg:block">
               اختصارات لوحة المفاتيح: الأرقام للإدخال · الأسهم للتنقل · H تلميح · P إيقاف
@@ -460,7 +440,7 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
               شغل مخك شويه المره الجايه 😄
             </h2>
             <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-              استنفدت جميع القلوب الثلاثة (سودوكو {puzzle.size}×{puzzle.size} · {cfg.labelAr})
+              خلصت كل المحاولات
             </p>
 
             <div className="mt-6 flex flex-col gap-2.5">

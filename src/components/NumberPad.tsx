@@ -1,4 +1,4 @@
-import { Delete, Eraser } from 'lucide-react';
+import { Delete, RotateCcw, Sparkles } from 'lucide-react';
 import React from 'react';
 
 interface NumberPadProps {
@@ -7,7 +7,9 @@ interface NumberPadProps {
   hideZero?: boolean;
   onDigit: (digit: string) => void;
   onBackspace: () => void;
-  onClear: () => void;
+  onRestart: () => void;
+  restartLabel: string;
+  onNextPuzzle?: () => void;
 }
 
 export const NumberPad: React.FC<NumberPadProps> = ({
@@ -16,7 +18,9 @@ export const NumberPad: React.FC<NumberPadProps> = ({
   hideZero = false,
   onDigit,
   onBackspace,
-  onClear,
+  onRestart,
+  restartLabel,
+  onNextPuzzle,
 }) => {
   const digits = Array.from({ length: maxDigit }, (_, i) => String(i + 1));
   const colsClass =
@@ -60,27 +64,44 @@ export const NumberPad: React.FC<NumberPadProps> = ({
         )}
       </div>
 
-      <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:mt-2 sm:gap-2">
+      <div
+        dir="rtl"
+        data-testid="numpad-action-row"
+        className="mt-1.5 flex items-center gap-1.5 sm:mt-2 sm:gap-2"
+      >
         <button
           type="button"
           disabled={disabled}
+          data-testid="numpad-backspace"
           onClick={onBackspace}
-          aria-label="حذف رقم"
-          className="flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100/80 text-sm font-medium text-slate-700 transition hover:bg-slate-200/70 active:scale-[0.98] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700 sm:min-h-[44px]"
+          aria-label="تراجع"
+          title="تراجع"
+          className="flex min-h-[42px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-100/80 px-3.5 text-slate-700 transition hover:bg-slate-200/70 active:scale-[0.98] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700 sm:min-h-[44px] sm:px-4"
         >
-          <Delete className="h-4 w-4" aria-hidden="true" />
-          <span>تراجع</span>
+          <Delete className="h-4 w-4 shrink-0 sm:h-[18px] sm:w-[18px]" aria-hidden="true" />
         </button>
+
         <button
           type="button"
-          disabled={disabled}
-          onClick={onClear}
-          aria-label="مسح الخانة"
-          className="flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100/80 text-sm font-medium text-slate-700 transition hover:bg-slate-200/70 active:scale-[0.98] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700 sm:min-h-[44px]"
+          data-testid="numpad-restart"
+          onClick={onRestart}
+          className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-700 sm:min-h-[44px] sm:px-3"
         >
-          <Eraser className="h-4 w-4" aria-hidden="true" />
-          <span>مسح الخانة</span>
+          <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{restartLabel}</span>
         </button>
+
+        {onNextPuzzle && (
+          <button
+            type="button"
+            data-testid="numpad-next"
+            onClick={onNextPuzzle}
+            className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-700 sm:min-h-[44px] sm:px-3"
+          >
+            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>لغز آخر</span>
+          </button>
+        )}
       </div>
     </div>
   );

@@ -1,11 +1,7 @@
 import {
-  ArrowLeftRight,
   ArrowRight,
   Award,
   Check,
-  ChevronLeft,
-  ChevronRight,
-  Eraser,
   Eye,
   Lightbulb,
   Pause,
@@ -42,10 +38,10 @@ interface CrosswordPlayViewProps {
   victorySummary: { score: number; accuracy: number; elapsedSeconds: number } | null;
   onSelectCell: (index: number) => void;
   onSelectWord: (word: CrosswordWordSlot) => void;
-  onToggleDirection: () => void;
+  onToggleDirection?: () => void;
   onChar: (ch: string) => void;
   onBackspace: () => void;
-  onClearCell: () => void;
+  onClearCell?: () => void;
   onUseHint: () => void;
   onToggleInstantVerify: () => void;
   onPause: () => void;
@@ -76,10 +72,8 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
   victorySummary,
   onSelectCell,
   onSelectWord,
-  onToggleDirection,
   onChar,
   onBackspace,
-  onClearCell,
   onUseHint,
   onToggleInstantVerify,
   onPause,
@@ -141,16 +135,6 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
 
   const selectedCell = selectedCellIndex !== null ? puzzle.cells[selectedCellIndex] : null;
   const canEditSelected = selectedCell !== null && !selectedCell.isBlack && gameStatus === 'playing';
-  const canToggleSelectedDir = Boolean(
-    selectedCell && selectedCell.acrossWordId && selectedCell.downWordId
-  );
-
-  const stepClue = (delta: 1 | -1) => {
-    if (orderedWords.length === 0) return;
-    const curIdx = activeWord ? orderedWords.findIndex((w) => w.id === activeWord.id) : 0;
-    const nextIdx = (curIdx + delta + orderedWords.length) % orderedWords.length;
-    onSelectWord(orderedWords[nextIdx]);
-  };
 
   const displayedClues = clueListTab === 'across' ? acrossWords : downWords;
 
@@ -186,7 +170,7 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
                   </>
                 )}
               </div>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs font-num">
+              <p className="truncate text-[13px] text-slate-500 dark:text-slate-400 sm:text-xs font-num">
                 {puzzle.rows}×{puzzle.cols} · {progress.solvedWordIds.size}/{puzzle.words.length}{' '}
                 كلمات
               </p>
@@ -272,50 +256,14 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
               {activeWord && (
                 <div
                   data-testid="active-clue-banner"
-                  className="flex w-full items-center justify-between gap-2 rounded-2xl border border-indigo-200/80 bg-indigo-50/75 px-3 py-2 dark:border-indigo-800/70 dark:bg-indigo-950/40"
+                  className="flex min-h-[52px] w-full items-center justify-center rounded-2xl border border-indigo-200/80 bg-indigo-50/75 px-4 py-2.5 text-center dark:border-indigo-800/70 dark:bg-indigo-950/40 sm:min-h-[58px] sm:px-5 sm:py-3"
                 >
-                  <button
-                    type="button"
-                    onClick={() => stepClue(-1)}
-                    aria-label="السؤال السابق"
-                    className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl bg-white/80 text-slate-700 transition hover:bg-white dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  <p
+                    data-testid="active-clue-text"
+                    className="text-base font-bold leading-relaxed text-slate-900 dark:text-slate-100 sm:text-lg"
                   >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-
-                  <div className="min-w-0 flex-1 text-center">
-                    <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                      <span className="font-num">
-                        {activeWord.number}{' '}
-                        {activeWord.direction === 'across' ? 'أفقي' : 'رأسي'}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-num">{activeWord.length} أحرف</span>
-                      {canToggleSelectedDir && (
-                        <button
-                          type="button"
-                          onClick={onToggleDirection}
-                          aria-label="تبديل الاتجاه"
-                          className="inline-flex items-center gap-0.5 rounded-lg bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 shadow-2xs transition hover:bg-white dark:bg-slate-800 dark:text-indigo-300"
-                        >
-                          <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
-                          <span>تبديل</span>
-                        </button>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs font-semibold leading-snug text-slate-900 dark:text-slate-100 sm:text-sm">
-                      {activeWord.clue}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => stepClue(1)}
-                    aria-label="السؤال التالي"
-                    className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl bg-white/80 text-slate-700 transition hover:bg-white dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
+                    {activeWord.clue}
+                  </p>
                 </div>
               )}
 
@@ -358,37 +306,13 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
 
             <div
               className={`mx-auto grid w-full max-w-lg gap-1.5 sm:gap-2 ${
-                dailyWorkoutStage ? 'grid-cols-3' : 'grid-cols-4'
+                dailyWorkoutStage ? 'grid-cols-1' : 'grid-cols-2'
               }`}
             >
               <button
                 type="button"
-                disabled={!canToggleSelectedDir}
-                data-testid="kbd-toggle-dir"
-                onClick={onToggleDirection}
-                aria-label={activeDirection === 'across' ? 'تبديل إلى رأسي' : 'تبديل إلى أفقي'}
-                className="flex min-h-[40px] items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50/80 px-1.5 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100 active:scale-95 disabled:opacity-40 dark:border-indigo-700/60 dark:bg-indigo-950/60 dark:text-indigo-300 sm:px-2.5 sm:text-xs"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{activeDirection === 'across' ? 'أفقي' : 'رأسي'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={!canEditSelected}
-                data-testid="kbd-clear"
-                onClick={onClearCell}
-                aria-label="مسح الخانة"
-                className="flex min-h-[40px] items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-95 disabled:opacity-40 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:px-2.5 sm:text-xs"
-              >
-                <Eraser className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>مسح</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={onRestartPuzzle}
-                className="flex min-h-[40px] items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:px-2.5 sm:text-xs"
+                className="flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{dailyWorkoutStage ? 'إعادة المرحلة' : 'إعادة الشبكة'}</span>
@@ -398,7 +322,7 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
                 <button
                   type="button"
                   onClick={onNextPuzzle}
-                  className="flex min-h-[40px] items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:px-2.5 sm:text-xs"
+                  className="flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>شبكة أخرى</span>
@@ -465,12 +389,12 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
                       }`}
                     >
                       <div className="flex min-w-0 items-start gap-2">
-                        <span className="mt-0.5 inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-md bg-white px-1 font-num text-[11px] font-bold text-indigo-700 shadow-2xs dark:bg-slate-900 dark:text-indigo-300">
+                        <span className="mt-0.5 inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-md bg-white px-1 font-num text-[13px] font-bold text-indigo-700 shadow-2xs dark:bg-slate-900 dark:text-indigo-300">
                           {word.number}
                         </span>
                         <span className="leading-relaxed">{word.clue}</span>
                       </div>
-                      <span className="mt-0.5 shrink-0 font-num text-[11px] text-slate-400 dark:text-slate-500">
+                      <span className="mt-0.5 shrink-0 font-num text-[13px] text-slate-400 dark:text-slate-500">
                         {isSolved ? (
                           <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                         ) : (

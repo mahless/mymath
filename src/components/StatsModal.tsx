@@ -231,7 +231,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                       setGameFilter(tab.id);
                       setVisibleCount(5);
                     }}
-                    className={`min-h-[36px] rounded-xl px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition sm:text-xs ${
+                    className={`min-h-[36px] rounded-xl px-2 py-1.5 text-[13px] font-semibold whitespace-nowrap transition sm:text-xs ${
                       active
                         ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -342,7 +342,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 أفضل رقم شخصي حسب الصعوبة
               </h3>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-[13px] text-slate-500 dark:text-slate-400">
                 النقاط · أسرع وقت · الفوز
               </span>
             </div>
@@ -357,12 +357,12 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                     <p className="font-bold text-slate-800 dark:text-slate-100">
                       {row.labelAr}
                     </p>
-                    <p className="font-num text-[11px] text-slate-500 dark:text-slate-400">
+                    <p className="font-num text-[13px] text-slate-500 dark:text-slate-400">
                       {row.totalCount > 0 ? `${row.winsCount}/${row.totalCount}` : 'لم يُلعب'}
                     </p>
                   </div>
                   <div className="text-center font-num">
-                    <span className="block text-[10px] text-slate-400 dark:text-slate-500">
+                    <span className="block text-[12px] text-slate-400 dark:text-slate-500">
                       أفضل نقاط
                     </span>
                     <span className="font-bold text-teal-600 dark:text-teal-400">
@@ -370,7 +370,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                     </span>
                   </div>
                   <div className="text-center font-num">
-                    <span className="block text-[10px] text-slate-400 dark:text-slate-500">
+                    <span className="block text-[12px] text-slate-400 dark:text-slate-500">
                       أسرع وقت
                     </span>
                     <span className="font-semibold text-slate-800 dark:text-slate-200">
@@ -378,7 +378,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                     </span>
                   </div>
                   <div className="text-left font-num">
-                    <span className="block text-[10px] text-slate-400 dark:text-slate-500">
+                    <span className="block text-[12px] text-slate-400 dark:text-slate-500">
                       نسبة الفوز
                     </span>
                     <span className="font-bold text-emerald-600 dark:text-emerald-400">

@@ -199,11 +199,11 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                 </span>
                 <span className="text-indigo-600 dark:text-indigo-400">{variantMeta.labelAr}</span>
               </div>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs font-num">
+              <p className="truncate text-[13px] text-slate-500 dark:text-slate-400 sm:text-xs font-num">
                 {config.mode === 'ai' ? (
                   <>
-                    <span className="sm:hidden">ضد الذكاء</span>
-                    <span className="hidden sm:inline">ضد الذكاء ({diffMeta.labelAr})</span>
+                    <span className="sm:hidden">ضد Ai</span>
+                    <span className="hidden sm:inline">ضد Ai ({diffMeta.labelAr})</span>
                   </>
                 ) : (
                   'لاعبان'
@@ -293,7 +293,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                 onSelectCell={onSelectCell}
               />
 
-              <p className="mt-3 text-center text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 sm:text-xs">
+              <p className="mt-3 text-center text-[13px] leading-relaxed text-slate-500 dark:text-slate-400 sm:text-xs">
                 {config.variant === 'infinity3' && expiringCellIndex !== null
                   ? 'القطعة المحددة بإطار متقطع كهرماني ستختفي عند النقلة القادمة'
                   : variantMeta.subtitleAr}
@@ -345,7 +345,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                       : 'border-slate-200/80 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-800/60'
                   }`}
                 >
-                  <p className="truncate text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                  <p className="truncate text-[13px] font-semibold text-indigo-700 dark:text-indigo-300">
                     <bdi>{xName}</bdi> <span>(X)</span>
                   </p>
                   <p
@@ -357,7 +357,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-center dark:border-slate-800 dark:bg-slate-800/60">
-                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">
                     التعادل
                   </p>
                   <p
@@ -375,7 +375,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                       : 'border-slate-200/80 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-800/60'
                   }`}
                 >
-                  <p className="truncate text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                  <p className="truncate text-[13px] font-semibold text-rose-700 dark:text-rose-300">
                     <bdi>{oName}</bdi> <span>(O)</span>
                   </p>
                   <p
@@ -483,7 +483,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
 
             <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
               <div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="text-[13px] text-slate-500 dark:text-slate-400">
                   <bdi>{xName}</bdi> <span>(X)</span>
                 </p>
                 <p className="mt-1 font-num text-lg font-bold text-indigo-600 dark:text-indigo-400">
@@ -491,13 +491,13 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">التعادل</p>
+                <p className="text-[13px] text-slate-500 dark:text-slate-400">التعادل</p>
                 <p className="mt-1 font-num text-lg font-bold text-slate-900 dark:text-slate-100">
                   {scoreboard.draws}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="text-[13px] text-slate-500 dark:text-slate-400">
                   <bdi>{oName}</bdi> <span>(O)</span>
                 </p>
                 <p className="mt-1 font-num text-lg font-bold text-rose-600 dark:text-rose-400">

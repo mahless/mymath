@@ -195,7 +195,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               )}
             </form>
-            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-[13px] text-slate-500 dark:text-slate-400">
               تُسجَّل جميع النتائج والإحصائيات باسم اللاعب المختار حاليًا.
             </p>
           </section>

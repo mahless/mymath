@@ -2,9 +2,13 @@ import {
   AlertTriangle,
   Award,
   Bot,
+  Calculator,
   Calendar,
   Check,
+  Grid3x3,
+  Hash,
   Play,
+  Puzzle,
   RotateCcw,
   Settings,
   Users,
@@ -213,10 +217,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           className="sticky top-3 z-30 mb-5 rounded-[20px] bg-gradient-to-br from-indigo-500 via-sky-400 to-teal-400 p-[1px] shadow-[0_0_20px_rgba(79,70,229,0.22),0_0_8px_rgba(20,184,166,0.16)] dark:from-indigo-400 dark:via-sky-400 dark:to-teal-300 dark:shadow-[0_0_24px_rgba(99,102,241,0.35),0_0_12px_rgba(45,212,191,0.24)] sm:top-4 sm:mb-6 sm:rounded-3xl"
         >
           <header className="flex items-center justify-between gap-3 rounded-[19px] bg-white/95 px-4 py-3.5 backdrop-blur-md dark:bg-slate-900/95 sm:gap-4 sm:rounded-[23px] sm:px-6 sm:py-4">
-            <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5">
               <svg
                 viewBox="0 0 44 44"
-                className="h-12 w-12 shrink-0 sm:h-14 sm:w-14"
+                className="h-11 w-11 shrink-0 sm:h-14 sm:w-14"
                 aria-hidden="true"
               >
                 <rect width="44" height="44" rx="12" className="fill-indigo-600 dark:fill-indigo-500" />
@@ -227,10 +231,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <rect x="18" y="29" width="8" height="8" rx="2" fill="#14B8A6" />
               </svg>
               <div className="min-w-0">
-                <h1 className="truncate text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-[26px]">
+                <h1 className="truncate text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-[30px]">
                   ألعاب العقل
                 </h1>
-                <p className="truncate text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+                <p className="text-[13px] leading-snug text-slate-500 dark:text-slate-400 sm:text-xs">
                   ألغاز و ألعاب كلاسيكيه لتنشيط الذهن
                 </p>
               </div>
@@ -268,7 +272,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 {playerName.trim() && (
                   <span
                     data-testid="header-player-name"
-                    className="mt-1 max-w-[80px] truncate text-center text-[11px] font-bold leading-tight text-indigo-700 dark:text-indigo-300 sm:max-w-[110px]"
+                    className="mt-1 max-w-[96px] truncate text-center text-[13px] font-bold leading-tight text-indigo-700 dark:text-indigo-300 sm:max-w-[125px]"
                   >
                     <bdi>{playerName.trim()}</bdi>
                   </span>
@@ -311,12 +315,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
                 <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>تحدي العقل اليومي</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-num">{dailyWorkoutMeta.dateStr}</span>
                 {dailyWorkoutMeta.badgesCount > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1 font-num text-amber-800 dark:text-amber-300">
+                    <span
+                      data-testid="daily-badges-count"
+                      className="inline-flex items-center gap-1 font-num text-amber-800 dark:text-amber-300"
+                    >
                       <Award className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
                         {dailyWorkoutMeta.badgesCount === 1
@@ -401,11 +406,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
         </section>
 
-        {/* Game Mode Tabs Below Daily Challenge (Text Only, No Icons) */}
+        {/* Game Mode Tabs Below Daily Challenge (Icons + Framed Buttons, Glowing Frame for Selected) */}
         <div
           role="tablist"
           aria-label="اختيار نمط اللعبة"
-          className="mb-5 grid grid-cols-4 gap-1 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1.5 dark:border-slate-800 dark:bg-slate-800/80 sm:mb-6 sm:gap-1.5"
+          className="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1.5 dark:border-slate-800 dark:bg-slate-800/80 sm:mb-6 sm:grid-cols-4 sm:gap-2"
         >
           <button
             type="button"
@@ -413,12 +418,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="tab-mathcross"
             aria-selected={activeTab === 'mathcross'}
             onClick={() => onSelectTab('mathcross')}
-            className={`flex min-h-[46px] items-center justify-center rounded-xl border px-1.5 py-2 text-[11px] font-bold whitespace-nowrap transition sm:px-4 sm:text-base ${
+            className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold whitespace-nowrap transition active:scale-[0.99] sm:gap-2 sm:px-3 sm:text-sm lg:text-base ${
               activeTab === 'mathcross'
                 ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
-                : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                : 'border-slate-200/90 bg-white/80 text-slate-700 hover:border-indigo-300 hover:bg-white hover:text-slate-900 dark:border-slate-700/80 dark:bg-slate-900/65 dark:text-slate-300 dark:hover:border-indigo-700 dark:hover:bg-slate-900 dark:hover:text-slate-100'
             }`}
           >
+            <Calculator className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>ألغاز حسابيه</span>
           </button>
 
@@ -428,12 +434,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="tab-sudoku"
             aria-selected={activeTab === 'sudoku'}
             onClick={() => onSelectTab('sudoku')}
-            className={`flex min-h-[46px] items-center justify-center rounded-xl border px-1.5 py-2 text-[11px] font-bold whitespace-nowrap transition sm:px-4 sm:text-base ${
+            className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold whitespace-nowrap transition active:scale-[0.99] sm:gap-2 sm:px-3 sm:text-sm lg:text-base ${
               activeTab === 'sudoku'
                 ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
-                : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                : 'border-slate-200/90 bg-white/80 text-slate-700 hover:border-indigo-300 hover:bg-white hover:text-slate-900 dark:border-slate-700/80 dark:bg-slate-900/65 dark:text-slate-300 dark:hover:border-indigo-700 dark:hover:bg-slate-900 dark:hover:text-slate-100'
             }`}
           >
+            <Grid3x3 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>سودوكو</span>
           </button>
 
@@ -443,12 +450,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="tab-xo"
             aria-selected={activeTab === 'xo'}
             onClick={() => onSelectTab('xo')}
-            className={`flex min-h-[46px] items-center justify-center rounded-xl border px-1.5 py-2 text-[11px] font-bold whitespace-nowrap transition sm:px-4 sm:text-base ${
+            className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold whitespace-nowrap transition active:scale-[0.99] sm:gap-2 sm:px-3 sm:text-sm lg:text-base ${
               activeTab === 'xo'
                 ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
-                : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                : 'border-slate-200/90 bg-white/80 text-slate-700 hover:border-indigo-300 hover:bg-white hover:text-slate-900 dark:border-slate-700/80 dark:bg-slate-900/65 dark:text-slate-300 dark:hover:border-indigo-700 dark:hover:bg-slate-900 dark:hover:text-slate-100'
             }`}
           >
+            <Hash className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span dir="ltr">X.O</span>
           </button>
 
@@ -458,12 +466,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="tab-crossword"
             aria-selected={activeTab === 'crossword'}
             onClick={() => onSelectTab('crossword')}
-            className={`flex min-h-[46px] items-center justify-center rounded-xl border px-1.5 py-2 text-[11px] font-bold whitespace-nowrap transition sm:px-4 sm:text-base ${
+            className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold whitespace-nowrap transition active:scale-[0.99] sm:gap-2 sm:px-3 sm:text-sm lg:text-base ${
               activeTab === 'crossword'
                 ? 'border-indigo-700/85 bg-white text-indigo-700 shadow-[0_0_12px_rgba(67,56,202,0.35)] dark:border-indigo-300/85 dark:bg-slate-900 dark:text-indigo-300 dark:shadow-[0_0_14px_rgba(165,180,252,0.4)]'
-                : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                : 'border-slate-200/90 bg-white/80 text-slate-700 hover:border-indigo-300 hover:bg-white hover:text-slate-900 dark:border-slate-700/80 dark:bg-slate-900/65 dark:text-slate-300 dark:hover:border-indigo-700 dark:hover:bg-slate-900 dark:hover:text-slate-100'
             }`}
           >
+            <Puzzle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>كلمات متقاطعة</span>
           </button>
         </div>
@@ -483,7 +492,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
 
             {/* 4 Operations Grid */}
-            <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
               {OPERATIONS.map((op) => {
                 const meta = OPERATION_META[op];
                 const active = selectedOperation === op;
@@ -593,9 +602,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <Play className="h-5 w-5 fill-current" aria-hidden="true" />
                 <span>ابدأ لغزًا جديدًا</span>
               </button>
-              <p className="mt-2.5 text-center text-xs text-slate-400 dark:text-slate-500">
-                اضغط Enter للبدء السريع · كل لغز يُتحقق من تفرده وحله الوحيد تلقائيًا
-              </p>
             </div>
           </section>
 
@@ -765,9 +771,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <Play className="h-5 w-5 fill-current" aria-hidden="true" />
                 <span>ابدأ لغز سودوكو</span>
               </button>
-              <p className="mt-2.5 text-center text-xs text-slate-400 dark:text-slate-500">
-                اضغط Enter للبدء السريع · كل لغز بحل وحيد وتصميم خانات عصري
-              </p>
             </div>
           </section>
 
@@ -854,7 +857,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  { id: 'ai', label: 'ضد الذكاء الاصطناعي', Icon: Bot },
+                  { id: 'ai', label: 'ضد Ai', Icon: Bot },
                   { id: 'pvp', label: 'لاعب ضد لاعب', Icon: Users },
                 ] as { id: XOMode; label: string; Icon: typeof Bot }[]
               ).map(({ id, label, Icon }) => {
@@ -947,7 +950,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       );
                     })}
                   </div>
-                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="mt-1.5 text-[13px] text-slate-500 dark:text-slate-400">
                     {xoDiffMeta.subtitleAr}
                   </p>
                 </div>
@@ -984,7 +987,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       );
                     })}
                   </div>
-                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="mt-1.5 text-[13px] text-slate-500 dark:text-slate-400">
                     {xoConfig.playerMark === 'X' ? 'تبدأ النقلة الأولى' : 'يبدأ الذكاء أولًا'}
                   </p>
                 </div>
@@ -1034,9 +1037,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <Play className="h-5 w-5 fill-current" aria-hidden="true" />
                 <span>ابدأ لعبة X.O</span>
               </button>
-              <p className="mt-2.5 text-center text-xs text-slate-400 dark:text-slate-500">
-                اضغط Enter للبدء السريع · تحكم باللمس أو الأسهم ولوحة المفاتيح
-              </p>
             </div>
           </section>
 
@@ -1055,7 +1055,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-slate-100">
                       {XO_VARIANT_META[savedXO.config.variant].labelAr} ·{' '}
                       {savedXO.config.mode === 'ai'
-                        ? `ضد الذكاء (${XO_DIFFICULTY_META[savedXO.config.difficulty].labelAr})`
+                        ? `ضد Ai (${XO_DIFFICULTY_META[savedXO.config.difficulty].labelAr})`
                         : 'لاعب ضد لاعب'}
                     </h3>
                     <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 font-num">
@@ -1221,9 +1221,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <Play className="h-5 w-5 fill-current" aria-hidden="true" />
                 <span>ابدأ كلمات متقاطعة</span>
               </button>
-              <p className="mt-2.5 text-center text-xs text-slate-400 dark:text-slate-500">
-                اضغط Enter للبدء السريع · شبكة فصحى متقاطعة تُولّد وتُفحص تلقائيًا دون تكرار
-              </p>
             </div>
           </section>
 
