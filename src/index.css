@@ -63,10 +63,34 @@
   animation: victory-check 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes daily-border-orbit {
+  0% { transform: translate(-50%, -50%) rotate(0deg); }
+  100% { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+.daily-orbit-gradient {
+  background: conic-gradient(
+    from 0deg,
+    #fde047 0deg,
+    #facc15 55deg,
+    #f59e0b 125deg,
+    #ea580c 195deg,
+    #9a3412 255deg,
+    #ea580c 310deg,
+    #fde047 360deg
+  );
+}
+
+.animate-daily-orbit {
+  animation: daily-border-orbit 5.5s linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-shake,
   .animate-cell-pop,
-  .animate-victory-check {
+  .animate-victory-check,
+  .animate-daily-orbit {
     animation: none;
   }
 }
