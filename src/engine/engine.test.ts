@@ -302,3 +302,71 @@ test('three-hearts limit deducts one heart per mistake until 0 on 3rd mistake', 
   assert.equal(getRemainingHearts(3), 0);
   assert.equal(getRemainingHearts(5), 0);
 });
+
+test('all templates fit within 7x7 bounds and meet upgraded equation density per tier', () => {
+  const minEquationsByDiff: Record<DifficultyLevel, number> = {
+    beginner: 6,
+    easy: 6,
+    medium: 8,
+    hard: 12,
+    expert: 15,
+  };
+
+  for (const tpl of getAllTemplates()) {
+    assert.ok(tpl.rows <= 7 && tpl.cols <= 7, `Template ${tpl.id} exceeds 7x7: ${tpl.rows}x${tpl.cols}`);
+  }
+
+  for (const diff of DIFFICULTIES) {
+    const templates = getTemplatesForDifficulty(diff);
+    assert.ok(templates.length >= 12, `Expected >= 12 distinct topologies for ${diff}, got ${templates.length}`);
+    for (const tpl of templates) {
+      assert.ok(
+        tpl.equations.length >= minEquationsByDiff[diff],
+        `Template ${tpl.id} in ${diff} has only ${tpl.equations.length} equations (expected >= ${minEquationsByDiff[diff]})`
+      );
+    }
+  }
+});
+
+test('consecutive generated puzzles rotate structures, balance hidden roles, and maintain numeric diversity', () => {
+  const recentTopos: string[] = [];
+  const recentStructs: string[] = [];
+  const seen = new Set<string>();
+
+  for (let i = 0; i < 12; i++) {
+    const res = generateUniquePuzzle({
+      operation: 'sub',
+      difficulty: 'hard',
+      seed: 90000 + i * 101,
+      seenFingerprints: seen,
+      recentTopologyIds: recentTopos,
+      recentStructuralSignatures: recentStructs,
+    });
+    assert.equal(res.ok, true);
+    if (!res.ok) continue;
+
+    const p = res.puzzle;
+    seen.add(p.fingerprint);
+    recentTopos.push(p.topologyId);
+    recentStructs.push(p.structuralSignature);
+
+    assert.ok(p.equations.length >= 12, `Expected >= 12 equations in hard puzzle, got ${p.equations.length}`);
+
+    // Verify balanced hidden roles (not only hiding results)
+    const hiddenCells = p.cells.filter((c) => !c.given);
+    assert.ok(hiddenCells.some((c) => c.roleFlags.isOp1), 'Should hide at least one op1 cell');
+    assert.ok(hiddenCells.some((c) => c.roleFlags.isOp2), 'Should hide at least one op2 cell');
+    assert.ok(hiddenCells.some((c) => c.roleFlags.isRes), 'Should hide at least one res cell');
+
+    // Verify healthy numeric diversity (not repeating a single trivial value everywhere)
+    const uniqueValues = new Set(p.cells.map((c) => c.solution));
+    assert.ok(
+      uniqueValues.size >= Math.floor(p.cells.length * 0.5),
+      `Expected varied numbers in ${p.topologyId}, got ${uniqueValues.size}/${p.cells.length}`
+    );
+  }
+
+  assert.ok(new Set(recentTopos).size >= 8, 'Expected >= 8 distinct topologies across 12 consecutive puzzles');
+  assert.equal(new Set(recentStructs).size, 12, 'Expected 12 distinct structural signatures');
+});
+

@@ -226,6 +226,7 @@ export default function App() {
   const prevErrorEqsRef = useRef<Set<string>>(new Set());
   const prevSudokuCompletedRowsRef = useRef<Set<number>>(new Set());
   const prevSudokuCompletedColsRef = useRef<Set<number>>(new Set());
+  const prevSudokuCompletedBoxesRef = useRef<Set<number>>(new Set());
   const prevCrosswordSolvedWordsRef = useRef<Set<string>>(new Set());
 
   const screenRef = useRef<ScreenMode>(screen);
@@ -608,6 +609,7 @@ export default function App() {
 
       prevSudokuCompletedRowsRef.current = new Set();
       prevSudokuCompletedColsRef.current = new Set();
+      prevSudokuCompletedBoxesRef.current = new Set();
 
       setPlayingMode('sudoku');
       setSudokuPuzzle(newPuzzle);
@@ -804,6 +806,7 @@ export default function App() {
         const firstCell = findFirstEmptySudokuCell(newPuzzle, {});
         prevSudokuCompletedRowsRef.current = new Set();
         prevSudokuCompletedColsRef.current = new Set();
+        prevSudokuCompletedBoxesRef.current = new Set();
 
         setPlayingMode('sudoku');
         setSudokuPuzzle(newPuzzle);
@@ -1443,9 +1446,18 @@ export default function App() {
         }
       }
     }
+    if (!newlyCompletedLine) {
+      for (const b of sudokuProgress.completedBoxes) {
+        if (!prevSudokuCompletedBoxesRef.current.has(b)) {
+          newlyCompletedLine = true;
+          break;
+        }
+      }
+    }
 
     prevSudokuCompletedRowsRef.current = new Set(sudokuProgress.completedRows);
     prevSudokuCompletedColsRef.current = new Set(sudokuProgress.completedCols);
+    prevSudokuCompletedBoxesRef.current = new Set(sudokuProgress.completedBoxes);
 
     if (sudokuProgress.allFilled && sudokuProgress.allValid) {
       const totalAllowedHints = SUDOKU_DIFFICULTY_CONFIGS[sudokuPuzzle.difficulty].hintAllowance;
@@ -1765,7 +1777,7 @@ export default function App() {
         playTapSound(settings.soundEnabled);
       }
 
-      // Advance cleanly along active word
+      // Advance cleanly along active word (wrapping to earlier empty cells in same word before stepping sequentially)
       const word = getActiveCrosswordWord(crosswordPuzzle, cell.index, crosswordDirection);
       if (word) {
         const pos = word.cellIndices.indexOf(cell.index);
@@ -1773,8 +1785,12 @@ export default function App() {
           const nextEmptyAfter = word.cellIndices
             .slice(pos + 1)
             .find((idx) => (nextInputs[idx] ?? '') === '');
-          if (nextEmptyAfter !== undefined) {
-            setCrosswordSelectedCellIndex(nextEmptyAfter);
+          const nextEmptyWrapped =
+            nextEmptyAfter !== undefined
+              ? nextEmptyAfter
+              : word.cellIndices.slice(0, pos).find((idx) => (nextInputs[idx] ?? '') === '');
+          if (nextEmptyWrapped !== undefined) {
+            setCrosswordSelectedCellIndex(nextEmptyWrapped);
           } else if (pos + 1 < word.cellIndices.length) {
             setCrosswordSelectedCellIndex(word.cellIndices[pos + 1]);
           }
@@ -2075,22 +2091,25 @@ export default function App() {
   }, [xoGame, xoAIThinking, screen, xoConfig, settings.soundEnabled]);
 
   const handleXONextRound = useCallback(() => {
+    const nextRound = xoScoreboard.roundNumber + 1;
+    const nextStarter: 'X' | 'O' = nextRound % 2 === 1 ? 'X' : 'O';
     setXOHintedCell(null);
     setXOSelectedCellIndex(null);
     setXOAIThinking(false);
-    setXOGame(createInitialXOBoard(xoConfig.variant, 'X'));
+    setXOGame(createInitialXOBoard(xoConfig.variant, nextStarter));
     setXOScoreboard((prev) => ({ ...prev, roundNumber: prev.roundNumber + 1 }));
     playTapSound(settings.soundEnabled);
-  }, [xoConfig.variant, settings.soundEnabled]);
+  }, [xoConfig.variant, xoScoreboard.roundNumber, settings.soundEnabled]);
 
   const handleXORestartRound = useCallback(() => {
+    const starter: 'X' | 'O' = xoScoreboard.roundNumber % 2 === 1 ? 'X' : 'O';
     setXOHintedCell(null);
     setXOSelectedCellIndex(null);
     setXOAIThinking(false);
-    setXOGame(createInitialXOBoard(xoConfig.variant, 'X'));
+    setXOGame(createInitialXOBoard(xoConfig.variant, starter));
     setScreen('playing');
     playTapSound(settings.soundEnabled);
-  }, [xoConfig.variant, settings.soundEnabled]);
+  }, [xoConfig.variant, xoScoreboard.roundNumber, settings.soundEnabled]);
 
   // Keyboard support (Desktop: digits, backspace, arrow navigation, Enter/Space on title, Escape/P pause)
   useEffect(() => {
@@ -2539,6 +2558,7 @@ export default function App() {
     if (!sudokuPuzzle) return;
     prevSudokuCompletedRowsRef.current = new Set();
     prevSudokuCompletedColsRef.current = new Set();
+    prevSudokuCompletedBoxesRef.current = new Set();
     setSudokuInputs({});
     setSudokuHintedIndices(new Set());
     setSudokuElapsedSeconds(0);

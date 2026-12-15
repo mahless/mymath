@@ -7,6 +7,7 @@ import {
   countSudokuSolutions,
   evaluateSudokuProgress,
   generateSudokuPuzzle,
+  solveSudokuLogically,
 } from './sudoku';
 import type { DifficultyLevel } from './types';
 
@@ -83,14 +84,16 @@ test('evaluateSudokuProgress detects completed rows and columns and full victory
   assert.equal(winCheck.allValid, true);
   assert.equal(winCheck.completedRows.size, puzzle.size);
   assert.equal(winCheck.completedCols.size, puzzle.size);
+  assert.equal(winCheck.completedBoxes.size, puzzle.size);
 
-  // Introduce 1 wrong cell -> invalidates that row and col and flags incorrect
+  // Introduce 1 wrong cell -> invalidates that row, col, and box and flags incorrect
   const target = puzzle.cells.find((c) => !c.given)!;
   const wrongVal = target.solution === 1 ? 2 : 1;
   const badCheck = evaluateSudokuProgress(puzzle, { ...inputs, [target.index]: wrongVal });
   assert.equal(badCheck.allValid, false);
   assert.equal(badCheck.completedRows.has(target.row), false);
   assert.equal(badCheck.completedCols.has(target.col), false);
+  assert.equal(badCheck.completedBoxes.has(target.box), false);
   assert.equal(badCheck.incorrectCellIndices.includes(target.index), true);
 });
 
@@ -152,3 +155,33 @@ test('computeSudokuPatternSignature treats rotated and mirrored layouts as the s
   ];
   assert.equal(computeSudokuPatternSignature(b1, 4), computeSudokuPatternSignature(bRot90, 4));
 });
+
+test('solveSudokuLogically calibrates human techniques and 9x9 puzzles maintain balanced box givens', () => {
+  for (const diff of ['beginner', 'easy'] as DifficultyLevel[]) {
+    for (let s = 1; s <= 4; s++) {
+      const p = generateSudokuPuzzle({ difficulty: diff, seed: 5000 + s * 113 });
+      const board = p.cells.map((c) => (c.given ? c.solution : 0));
+      const analysis = solveSudokuLogically(board, p.size, p.boxRows, p.boxCols);
+      assert.equal(
+        analysis.solvedLogically,
+        true,
+        `${diff} seed ${s} should be logically solvable without guessing (remaining=${analysis.remainingEmpty})`
+      );
+      assert.equal(analysis.remainingEmpty, 0);
+    }
+  }
+
+  for (const diff of ['medium', 'hard', 'expert'] as DifficultyLevel[]) {
+    const p = generateSudokuPuzzle({ difficulty: diff, seed: 80808 });
+    const boxGivenCounts = new Array<number>(p.size).fill(0);
+    for (const c of p.cells) {
+      if (c.given) boxGivenCounts[c.box] += 1;
+    }
+    const minBoxGivens = Math.min(...boxGivenCounts);
+    assert.ok(
+      minBoxGivens >= 1,
+      `Expected every 3x3 box in ${diff} to contain at least 1 given, got ${JSON.stringify(boxGivenCounts)}`
+    );
+  }
+});
+

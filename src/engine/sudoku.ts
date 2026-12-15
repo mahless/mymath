@@ -275,7 +275,305 @@ export function countSudokuSolutions(
   return solutions;
 }
 
-function buildCarveOrder(size: number, strategy: number, rng: SeededRng): number[] {
+function popCountBits(m: number): number {
+  let n = m;
+  let count = 0;
+  while (n) {
+    n &= n - 1;
+    count++;
+  }
+  return count;
+}
+
+export interface SudokuLogicalAnalysis {
+  solvedLogically: boolean;
+  /** 1 = naked singles, 2 = hidden singles, 3 = locked candidates, 4 = naked pairs, 5 = requires branching */
+  maxTechniqueTier: 1 | 2 | 3 | 4 | 5;
+  nakedSingles: number;
+  hiddenSingles: number;
+  lockedCandidates: number;
+  pairs: number;
+  remainingEmpty: number;
+}
+
+/**
+ * Deterministic human-technique deductive solver (naked singles, hidden singles,
+ * locked candidates pointing/claiming, and naked pairs) used to calibrate puzzle depth.
+ */
+export function solveSudokuLogically(
+  board: readonly number[],
+  size: number,
+  boxRows: number,
+  boxCols: number
+): SudokuLogicalAnalysis {
+  const total = size * size;
+  const boxesPerRow = size / boxCols;
+  const fullMask = ((1 << (size + 1)) - 1) ^ 1;
+  const cells = board.slice();
+  const cands = new Array<number>(total).fill(0);
+
+  const rowMask = new Array<number>(size).fill(0);
+  const colMask = new Array<number>(size).fill(0);
+  const boxMask = new Array<number>(size).fill(0);
+
+  for (let idx = 0; idx < total; idx++) {
+    const v = cells[idx];
+    if (v <= 0) continue;
+    const r = Math.floor(idx / size);
+    const c = idx % size;
+    const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+    const bit = 1 << v;
+    rowMask[r] |= bit;
+    colMask[c] |= bit;
+    boxMask[b] |= bit;
+  }
+
+  for (let idx = 0; idx < total; idx++) {
+    if (cells[idx] !== 0) continue;
+    const r = Math.floor(idx / size);
+    const c = idx % size;
+    const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+    cands[idx] = fullMask & ~(rowMask[r] | colMask[c] | boxMask[b]);
+  }
+
+  // Precompute unit index lists: rows, cols, boxes
+  const rowUnits: number[][] = Array.from({ length: size }, (_, r) =>
+    Array.from({ length: size }, (__, c) => r * size + c)
+  );
+  const colUnits: number[][] = Array.from({ length: size }, (_, c) =>
+    Array.from({ length: size }, (__, r) => r * size + c)
+  );
+  const boxUnits: number[][] = Array.from({ length: size }, (_, b) => {
+    const br = Math.floor(b / boxesPerRow) * boxRows;
+    const bc = (b % boxesPerRow) * boxCols;
+    const list: number[] = [];
+    for (let dr = 0; dr < boxRows; dr++) {
+      for (let dc = 0; dc < boxCols; dc++) {
+        list.push((br + dr) * size + (bc + dc));
+      }
+    }
+    return list;
+  });
+  const allUnits = [...rowUnits, ...colUnits, ...boxUnits];
+
+  const placeValue = (idx: number, v: number) => {
+    cells[idx] = v;
+    cands[idx] = 0;
+    const bit = 1 << v;
+    const r = Math.floor(idx / size);
+    const c = idx % size;
+    const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+    for (const peer of rowUnits[r]) cands[peer] &= ~bit;
+    for (const peer of colUnits[c]) cands[peer] &= ~bit;
+    for (const peer of boxUnits[b]) cands[peer] &= ~bit;
+  };
+
+  let maxTier: 1 | 2 | 3 | 4 | 5 = 1;
+  let nakedSingles = 0;
+  let hiddenSingles = 0;
+  let lockedCandidates = 0;
+  let pairs = 0;
+
+  while (true) {
+    let progressed = false;
+
+    // 1. Naked Singles
+    for (let idx = 0; idx < total; idx++) {
+      if (cells[idx] !== 0) continue;
+      const mask = cands[idx];
+      if (mask === 0) {
+        return {
+          solvedLogically: false,
+          maxTechniqueTier: 5,
+          nakedSingles,
+          hiddenSingles,
+          lockedCandidates,
+          pairs,
+          remainingEmpty: cells.filter((v) => v === 0).length,
+        };
+      }
+      if ((mask & (mask - 1)) === 0) {
+        const val = Math.round(Math.log2(mask));
+        placeValue(idx, val);
+        nakedSingles++;
+        progressed = true;
+      }
+    }
+    if (progressed) continue;
+
+    // 2. Hidden Singles across rows, cols, boxes
+    for (const unit of allUnits) {
+      let placedMask = 0;
+      for (const idx of unit) {
+        if (cells[idx] > 0) placedMask |= 1 << cells[idx];
+      }
+      for (let v = 1; v <= size; v++) {
+        const bit = 1 << v;
+        if (placedMask & bit) continue;
+        let matchIdx = -1;
+        let matchCount = 0;
+        for (const idx of unit) {
+          if (cells[idx] === 0 && (cands[idx] & bit) !== 0) {
+            matchIdx = idx;
+            matchCount++;
+            if (matchCount > 1) break;
+          }
+        }
+        if (matchCount === 1 && matchIdx !== -1) {
+          placeValue(matchIdx, v);
+          hiddenSingles++;
+          if (maxTier < 2) maxTier = 2;
+          progressed = true;
+          break;
+        }
+      }
+      if (progressed) break;
+    }
+    if (progressed) continue;
+
+    // 3. Locked Candidates (Pointing & Claiming) — impactful on 6x6 and 9x9
+    if (size >= 6) {
+      // Pointing: candidates inside a box aligned to 1 row or 1 col
+      for (let b = 0; b < size && !progressed; b++) {
+        const bCells = boxUnits[b];
+        for (let v = 1; v <= size && !progressed; v++) {
+          const bit = 1 << v;
+          let singleRow = -1;
+          let singleCol = -1;
+          let count = 0;
+          for (const idx of bCells) {
+            if (cells[idx] !== 0 || (cands[idx] & bit) === 0) continue;
+            const r = Math.floor(idx / size);
+            const c = idx % size;
+            if (count === 0) {
+              singleRow = r;
+              singleCol = c;
+            } else {
+              if (r !== singleRow) singleRow = -2;
+              if (c !== singleCol) singleCol = -2;
+            }
+            count++;
+          }
+          if (count >= 2 && singleRow >= 0) {
+            for (const idx of rowUnits[singleRow]) {
+              const r = Math.floor(idx / size);
+              const c = idx % size;
+              const cb = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+              if (cb !== b && cells[idx] === 0 && (cands[idx] & bit) !== 0) {
+                cands[idx] &= ~bit;
+                progressed = true;
+              }
+            }
+          }
+          if (count >= 2 && singleCol >= 0) {
+            for (const idx of colUnits[singleCol]) {
+              const r = Math.floor(idx / size);
+              const c = idx % size;
+              const cb = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+              if (cb !== b && cells[idx] === 0 && (cands[idx] & bit) !== 0) {
+                cands[idx] &= ~bit;
+                progressed = true;
+              }
+            }
+          }
+          if (progressed) {
+            lockedCandidates++;
+            if (maxTier < 3) maxTier = 3;
+          }
+        }
+      }
+
+      // Claiming: candidates in a row/col confined to 1 box
+      for (let lineIdx = 0; lineIdx < size && !progressed; lineIdx++) {
+        for (const unit of [rowUnits[lineIdx], colUnits[lineIdx]]) {
+          if (progressed) break;
+          for (let v = 1; v <= size && !progressed; v++) {
+            const bit = 1 << v;
+            let singleBox = -1;
+            let count = 0;
+            for (const idx of unit) {
+              if (cells[idx] !== 0 || (cands[idx] & bit) === 0) continue;
+              const r = Math.floor(idx / size);
+              const c = idx % size;
+              const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+              if (count === 0) singleBox = b;
+              else if (b !== singleBox) singleBox = -2;
+              count++;
+            }
+            if (count >= 2 && singleBox >= 0) {
+              const unitSet = new Set(unit);
+              for (const idx of boxUnits[singleBox]) {
+                if (!unitSet.has(idx) && cells[idx] === 0 && (cands[idx] & bit) !== 0) {
+                  cands[idx] &= ~bit;
+                  progressed = true;
+                }
+              }
+              if (progressed) {
+                lockedCandidates++;
+                if (maxTier < 3) maxTier = 3;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (progressed) continue;
+
+    // 4. Naked Pairs across all units
+    for (const unit of allUnits) {
+      const pairBuckets = new Map<number, number[]>();
+      for (const idx of unit) {
+        if (cells[idx] === 0 && popCountBits(cands[idx]) === 2) {
+          const list = pairBuckets.get(cands[idx]) ?? [];
+          list.push(idx);
+          pairBuckets.set(cands[idx], list);
+        }
+      }
+      for (const [mask, idxs] of pairBuckets) {
+        if (idxs.length !== 2) continue;
+        for (const idx of unit) {
+          if (cells[idx] === 0 && idx !== idxs[0] && idx !== idxs[1]) {
+            const nextMask = cands[idx] & ~mask;
+            if (nextMask !== cands[idx]) {
+              cands[idx] = nextMask;
+              progressed = true;
+            }
+          }
+        }
+        if (progressed) {
+          pairs++;
+          if (maxTier < 4) maxTier = 4;
+          break;
+        }
+      }
+      if (progressed) break;
+    }
+    if (!progressed) break;
+  }
+
+  let remainingEmpty = 0;
+  for (let idx = 0; idx < total; idx++) {
+    if (cells[idx] === 0) remainingEmpty++;
+  }
+
+  return {
+    solvedLogically: remainingEmpty === 0,
+    maxTechniqueTier: remainingEmpty === 0 ? maxTier : 5,
+    nakedSingles,
+    hiddenSingles,
+    lockedCandidates,
+    pairs,
+    remainingEmpty,
+  };
+}
+
+function buildCarveOrder(
+  size: number,
+  boxRows: number,
+  boxCols: number,
+  strategy: number,
+  rng: SeededRng
+): number[] {
   const total = size * size;
   const all = Array.from({ length: total }, (_, i) => i);
 
@@ -303,18 +601,174 @@ function buildCarveOrder(size: number, strategy: number, rng: SeededRng): number
     return groups;
   }
 
-  // Strategy 2: Interleave shuffled row buckets for balanced band distribution
-  const rowOrder = rng.shuffle(Array.from({ length: size }, (_, r) => r));
-  const buckets = rowOrder.map((r) =>
-    rng.shuffle(Array.from({ length: size }, (_, c) => r * size + c))
-  );
+  if (strategy === 2) {
+    // Interleave shuffled row buckets for balanced band distribution
+    const rowOrder = rng.shuffle(Array.from({ length: size }, (_, r) => r));
+    const buckets = rowOrder.map((r) =>
+      rng.shuffle(Array.from({ length: size }, (_, c) => r * size + c))
+    );
+    const result: number[] = [];
+    for (let c = 0; c < size; c++) {
+      for (const bucket of buckets) {
+        result.push(bucket[c]);
+      }
+    }
+    return result;
+  }
+
+  if (strategy === 3) {
+    // 180-degree rotational symmetry pairs for clean classic layout aesthetics
+    const half = Math.ceil(total / 2);
+    const seeds = rng.shuffle(Array.from({ length: half }, (_, i) => i));
+    const result: number[] = [];
+    const pushed = new Set<number>();
+    for (const idx of seeds) {
+      const opp = total - 1 - idx;
+      if (!pushed.has(idx)) {
+        result.push(idx);
+        pushed.add(idx);
+      }
+      if (!pushed.has(opp)) {
+        result.push(opp);
+        pushed.add(opp);
+      }
+    }
+    return result;
+  }
+
+  if (strategy === 4) {
+    // Mirror symmetry pairs (horizontal or vertical reflection)
+    const horiz = rng.next() > 0.5;
+    const pairs = rng.shuffle(all);
+    const result: number[] = [];
+    const pushed = new Set<number>();
+    for (const idx of pairs) {
+      if (pushed.has(idx)) continue;
+      const r = Math.floor(idx / size);
+      const c = idx % size;
+      const mirrorIdx = horiz ? r * size + (size - 1 - c) : (size - 1 - r) * size + c;
+      result.push(idx);
+      pushed.add(idx);
+      if (!pushed.has(mirrorIdx)) {
+        result.push(mirrorIdx);
+        pushed.add(mirrorIdx);
+      }
+    }
+    return result;
+  }
+
+  // Strategy 5: Box-balanced round-robin carving so no subgrid empties early
+  const boxesPerRow = size / boxCols;
+  const boxBuckets: number[][] = Array.from({ length: size }, (_, b) => {
+    const br = Math.floor(b / boxesPerRow) * boxRows;
+    const bc = (b % boxesPerRow) * boxCols;
+    const list: number[] = [];
+    for (let dr = 0; dr < boxRows; dr++) {
+      for (let dc = 0; dc < boxCols; dc++) {
+        list.push((br + dr) * size + (bc + dc));
+      }
+    }
+    return rng.shuffle(list);
+  });
+  const boxOrder = rng.shuffle(Array.from({ length: size }, (_, b) => b));
   const result: number[] = [];
-  for (let c = 0; c < size; c++) {
-    for (const bucket of buckets) {
-      result.push(bucket[c]);
+  for (let step = 0; step < size; step++) {
+    for (const b of boxOrder) {
+      result.push(boxBuckets[b][step]);
     }
   }
   return result;
+}
+
+function scoreSudokuCandidate(params: {
+  difficulty: DifficultyLevel;
+  board: readonly number[];
+  size: 4 | 6 | 9;
+  boxRows: number;
+  boxCols: number;
+  analysis: SudokuLogicalAnalysis;
+}): number {
+  const { difficulty, board, size, boxRows, boxCols, analysis } = params;
+  const boxesPerRow = size / boxCols;
+  const boxGivens = new Array<number>(size).fill(0);
+  const rowGivens = new Array<number>(size).fill(0);
+  const colGivens = new Array<number>(size).fill(0);
+
+  for (let idx = 0; idx < board.length; idx++) {
+    if (board[idx] <= 0) continue;
+    const r = Math.floor(idx / size);
+    const c = idx % size;
+    const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+    boxGivens[b]++;
+    rowGivens[r]++;
+    colGivens[c]++;
+  }
+
+  const minBox = Math.min(...boxGivens);
+  const maxBox = Math.max(...boxGivens);
+  const minRow = Math.min(...rowGivens);
+  const minCol = Math.min(...colGivens);
+
+  // Structural box & line balance penalty so no box/line is completely starved or bloated
+  let balanceScore = 20;
+  if (minBox === 0) balanceScore -= 18;
+  else if (size === 9 && minBox === 1) balanceScore -= 3;
+  if (minRow === 0 || minCol === 0) balanceScore -= 12;
+  balanceScore -= Math.max(0, maxBox - minBox - 3) * 3;
+
+  const emptyCount = board.filter((v) => v <= 0).length;
+  const hiddenRatio = emptyCount > 0 ? analysis.hiddenSingles / emptyCount : 0;
+
+  if (difficulty === 'beginner') {
+    return (
+      balanceScore +
+      (analysis.solvedLogically ? 40 : -30) +
+      Math.min(12, analysis.hiddenSingles * 4)
+    );
+  }
+
+  if (difficulty === 'easy') {
+    return (
+      balanceScore +
+      (analysis.solvedLogically ? 40 : -35) +
+      Math.min(18, analysis.hiddenSingles * 5) +
+      analysis.lockedCandidates * 4
+    );
+  }
+
+  if (difficulty === 'medium') {
+    const notTooTrivial = hiddenRatio >= 0.14 ? 18 : 0;
+    return (
+      balanceScore +
+      (analysis.solvedLogically ? 38 : -25) +
+      notTooTrivial +
+      Math.min(20, analysis.hiddenSingles * 2.5) +
+      analysis.lockedCandidates * 8 +
+      analysis.pairs * 5
+    );
+  }
+
+  if (difficulty === 'hard') {
+    const advancedTechniques = analysis.lockedCandidates + analysis.pairs;
+    return (
+      balanceScore +
+      (analysis.solvedLogically ? 25 : 4) +
+      Math.min(28, advancedTechniques * 14) +
+      Math.min(16, analysis.hiddenSingles * 1.5) +
+      (analysis.maxTechniqueTier >= 3 ? 20 : 0) -
+      (analysis.maxTechniqueTier <= 1 ? 24 : 0)
+    );
+  }
+
+  // expert
+  const advancedTechniques = analysis.lockedCandidates * 10 + analysis.pairs * 18;
+  return (
+    balanceScore +
+    advancedTechniques +
+    (analysis.maxTechniqueTier >= 4 ? 28 : analysis.maxTechniqueTier === 3 ? 16 : -20) +
+    (!analysis.solvedLogically ? 14 : 6) +
+    Math.min(14, analysis.hiddenSingles * 1.2)
+  );
 }
 
 export function generateSudokuPuzzle(params: {
@@ -337,33 +791,106 @@ export function generateSudokuPuzzle(params: {
   const total = size * size;
   const boxesPerRow = size / boxCols;
   const maxAttempts = 64;
+  const TARGET_CANDIDATES = 5;
+  const genStartMs = Date.now();
 
-  let fallbackCandidate: {
+  interface GeneratedSudokuCandidate {
     attemptSeed: number;
     solution: number[];
     board: number[];
     fingerprint: string;
     structuralSignature: string;
+    qualityScore: number;
     recencyRank: number;
-  } | null = null;
+  }
+
+  const unseenCandidates: GeneratedSudokuCandidate[] = [];
+  let fallbackCandidate: GeneratedSudokuCandidate | null = null;
+
+  // Natural density variance inside [cfg.givenCount, cfg.givenCount + 3] (safe inside test [givenCount .. givenCount + 6])
+  const densityVarianceCap = size === 4 ? 1 : size === 6 ? 2 : 3;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (unseenCandidates.length >= 1 && Date.now() - genStartMs > 180) break;
+
     const attemptSeed = ((baseSeed + Math.imul(attempt + 1, 0x9e3779b9)) >>> 0) || 1;
     const rng = createRng(attemptSeed);
     const solution = generateFullSolution(size, boxRows, boxCols, rng);
     const board = solution.slice();
 
-    const indices = buildCarveOrder(size, attempt % 3, rng);
-    let currentGivens = total;
+    const targetGivens = givenCount + (attempt % (densityVarianceCap + 1));
+    const strategy = attempt % 6;
+    const indices = buildCarveOrder(size, boxRows, boxCols, strategy, rng);
 
-    for (const idx of indices) {
-      if (currentGivens <= givenCount) break;
+    const boxGivens = new Array<number>(size).fill(size);
+    let currentGivens = total;
+    const minBoxFloor = size >= 9 ? 1 : 1;
+
+    // Symmetric pair carving for strategies 3 & 4, balanced single carving otherwise
+    const useSymmetricPairs = strategy === 3 || strategy === 4;
+    for (let k = 0; k < indices.length; k++) {
+      if (currentGivens <= targetGivens) break;
+      const idx = indices[k];
+      if (board[idx] === 0) continue;
+
+      const r1 = Math.floor(idx / size);
+      const c1 = idx % size;
+      const b1 = Math.floor(r1 / boxRows) * boxesPerRow + Math.floor(c1 / boxCols);
+
+      if (useSymmetricPairs && k + 1 < indices.length && currentGivens - targetGivens >= 2) {
+        const opp = indices[k + 1];
+        const expectedPair =
+          strategy === 3
+            ? total - 1 - idx
+            : r1 * size + (size - 1 - c1);
+        const oppCheck = opp === expectedPair || opp === (size - 1 - r1) * size + c1;
+        if (oppCheck && opp !== idx && board[opp] !== 0) {
+          const r2 = Math.floor(opp / size);
+          const c2 = opp % size;
+          const b2 = Math.floor(r2 / boxRows) * boxesPerRow + Math.floor(c2 / boxCols);
+          const sameBox = b1 === b2;
+          if (boxGivens[b1] - (sameBox ? 2 : 1) >= minBoxFloor && boxGivens[b2] - (sameBox ? 2 : 1) >= minBoxFloor) {
+            const bak1 = board[idx];
+            const bak2 = board[opp];
+            board[idx] = 0;
+            board[opp] = 0;
+            if (countSudokuSolutions(board, size, boxRows, boxCols, 2) === 1) {
+              currentGivens -= 2;
+              boxGivens[b1]--;
+              boxGivens[b2]--;
+              k++;
+              continue;
+            } else {
+              board[idx] = bak1;
+              board[opp] = bak2;
+            }
+          }
+        }
+      }
+
+      if (boxGivens[b1] - 1 < minBoxFloor) continue;
       const backup = board[idx];
       board[idx] = 0;
       if (countSudokuSolutions(board, size, boxRows, boxCols, 2) === 1) {
         currentGivens--;
+        boxGivens[b1]--;
       } else {
         board[idx] = backup;
+      }
+    }
+
+    // Second pass if box-floor skipped cells kept currentGivens above target + 3
+    if (currentGivens > givenCount + 3) {
+      for (const idx of indices) {
+        if (currentGivens <= givenCount + 2) break;
+        if (board[idx] === 0) continue;
+        const backup = board[idx];
+        board[idx] = 0;
+        if (countSudokuSolutions(board, size, boxRows, boxCols, 2) === 1) {
+          currentGivens--;
+        } else {
+          board[idx] = backup;
+        }
       }
     }
 
@@ -371,58 +898,51 @@ export function generateSudokuPuzzle(params: {
     const fingerprint = `sudoku:${difficulty}:${size}:${maskStr}`;
     const structuralSignature = computeSudokuPatternSignature(board, size);
 
-    const fpSeen = Boolean(seenFingerprints && seenFingerprints.has(fingerprint));
-    const patternSeen = Boolean(seenPatterns && seenPatterns.has(structuralSignature));
-
-    if (fpSeen) {
+    if (seenFingerprints && seenFingerprints.has(fingerprint)) {
       continue;
     }
 
-    if (!patternSeen) {
-      const cells: SudokuCell[] = [];
-      for (let idx = 0; idx < total; idx++) {
-        const row = Math.floor(idx / size);
-        const col = idx % size;
-        const box = Math.floor(row / boxRows) * boxesPerRow + Math.floor(col / boxCols);
-        cells.push({
-          index: idx,
-          row,
-          col,
-          box,
-          solution: solution[idx],
-          given: board[idx] > 0,
-        });
-      }
-
-      return {
-        id: `sudoku_${difficulty}_${attemptSeed.toString(36)}`,
-        seed: attemptSeed,
-        difficulty,
-        size,
-        boxRows,
-        boxCols,
-        cells,
-        fingerprint,
-        structuralSignature,
-      };
-    }
-
-    // Track least-recently-seen fallback only if pattern was seen but exact puzzle is unseen
+    const analysis = solveSudokuLogically(board, size, boxRows, boxCols);
+    const qualityScore = scoreSudokuCandidate({
+      difficulty,
+      board,
+      size,
+      boxRows,
+      boxCols,
+      analysis,
+    });
     const recencyRank = recentPatterns.lastIndexOf(structuralSignature);
-    if (!fallbackCandidate || recencyRank < fallbackCandidate.recencyRank) {
-      fallbackCandidate = {
-        attemptSeed,
-        solution,
-        board,
-        fingerprint,
-        structuralSignature,
-        recencyRank,
-      };
+    const patternSeen = Boolean(seenPatterns && seenPatterns.has(structuralSignature));
+
+    const candidate: GeneratedSudokuCandidate = {
+      attemptSeed,
+      solution,
+      board,
+      fingerprint,
+      structuralSignature,
+      qualityScore,
+      recencyRank,
+    };
+
+    if (!patternSeen) {
+      unseenCandidates.push(candidate);
+      if (unseenCandidates.length >= TARGET_CANDIDATES) {
+        break;
+      }
+    } else if (
+      !fallbackCandidate ||
+      recencyRank < fallbackCandidate.recencyRank ||
+      (recencyRank === fallbackCandidate.recencyRank && qualityScore > fallbackCandidate.qualityScore)
+    ) {
+      fallbackCandidate = candidate;
     }
   }
 
-  // If all 64 attempts matched seenPatterns (e.g. after thousands of 4x4 puzzles), use least-recent unseen puzzle
-  const chosen = fallbackCandidate;
+  const chosen =
+    unseenCandidates.length > 0
+      ? unseenCandidates.sort((a, b) => b.qualityScore - a.qualityScore)[0]
+      : fallbackCandidate;
+
   if (chosen) {
     const cells: SudokuCell[] = [];
     for (let idx = 0; idx < total; idx++) {

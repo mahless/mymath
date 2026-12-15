@@ -83,10 +83,16 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
           gridTemplateColumns: `repeat(${boxesPerRow}, minmax(0, 1fr))`,
         }}
       >
-        {boxGroups.map((cellIndices, boxIdx) => (
+        {boxGroups.map((cellIndices, boxIdx) => {
+          const isBoxComplete = progress.completedBoxes.has(boxIdx);
+          return (
           <div
             key={boxIdx}
-            className={`grid rounded-2xl bg-slate-100/75 dark:bg-slate-800/45 ${
+            className={`grid rounded-2xl transition-colors ${
+              isBoxComplete
+                ? 'bg-emerald-50/80 ring-1 ring-emerald-300/80 dark:bg-emerald-950/35 dark:ring-emerald-700/60'
+                : 'bg-slate-100/75 dark:bg-slate-800/45'
+            } ${
               size === 9 ? 'gap-0.5 p-1 sm:gap-1 sm:p-1.5' : 'gap-1 p-1.5 sm:gap-1.5 sm:p-2'
             }`}
             style={{
@@ -101,8 +107,10 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
               const isHinted = hintedIndices.has(cell.index);
               const isWrong = !cell.given && instantVerify && incorrectSet.has(cell.index);
 
-              const inCompletedRowOrCol =
-                progress.completedRows.has(cell.row) || progress.completedCols.has(cell.col);
+              const inCompletedUnit =
+                progress.completedRows.has(cell.row) ||
+                progress.completedCols.has(cell.col) ||
+                isBoxComplete;
 
               const isRelated =
                 !isSelected &&
@@ -124,12 +132,12 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
                 tileClasses +=
                   'animate-shake bg-rose-50 text-rose-700 border-2 border-rose-400 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-500 ';
               } else if (isSelected) {
-                tileClasses += inCompletedRowOrCol
+                tileClasses += inCompletedUnit
                   ? 'bg-emerald-100/90 text-emerald-900 border-2 border-indigo-600 shadow-md shadow-emerald-500/15 scale-[1.03] z-20 dark:bg-emerald-950/80 dark:text-emerald-200 dark:border-indigo-400 '
                   : cell.given
                     ? 'bg-indigo-100 text-indigo-900 border-2 border-indigo-600 ring-2 ring-indigo-500/25 scale-[1.03] z-20 dark:bg-indigo-950 dark:text-indigo-200 dark:border-indigo-400 '
                     : 'bg-white text-indigo-700 border-2 border-indigo-600 shadow-md shadow-indigo-500/15 scale-[1.04] z-20 dark:bg-slate-900 dark:text-indigo-300 dark:border-indigo-400 ';
-              } else if (inCompletedRowOrCol) {
+              } else if (inCompletedUnit) {
                 tileClasses += cell.given
                   ? 'bg-emerald-100/80 text-emerald-950 border border-emerald-300/90 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-700/70 '
                   : 'bg-emerald-50/95 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/55 dark:text-emerald-300 dark:border-emerald-700/70 ';
@@ -163,6 +171,7 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
                   data-selected={isSelected ? 'true' : 'false'}
                   data-row-complete={progress.completedRows.has(cell.row) ? 'true' : 'false'}
                   data-col-complete={progress.completedCols.has(cell.col) ? 'true' : 'false'}
+                  data-box-complete={isBoxComplete ? 'true' : 'false'}
                   onClick={() => onSelectCell(cell.index)}
                   aria-label={`خانة صف ${cell.row + 1} عمود ${cell.col + 1}${
                     cell.given
@@ -184,7 +193,8 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

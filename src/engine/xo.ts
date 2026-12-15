@@ -242,6 +242,64 @@ export function undoLastXOMove(state: XOBoardState, steps = 1): XOBoardState {
   return rebuilt;
 }
 
+interface ThreatProfile {
+  aiImmediateWins: number[];
+  humanImmediateWins: number[];
+  aiForkMoves: number[];
+  humanForkMoves: number[];
+}
+
+function getEffectiveLineCounts(
+  state: XOBoardState,
+  line: number[],
+  mark: XOMark,
+  expiringCell: number | null
+): { total: number; solid: number } {
+  let total = 0;
+  let solid = 0;
+  for (const idx of line) {
+    if (state.board[idx] === mark) {
+      total++;
+      if (idx !== expiringCell) solid++;
+    }
+  }
+  return { total, solid };
+}
+
+function findImmediateWinningMoves(state: XOBoardState, mark: XOMark): number[] {
+  const probeState: XOBoardState = state.turn === mark ? state : { ...state, turn: mark };
+  const wins: number[] = [];
+  for (const move of getLegalMoves(probeState)) {
+    const next = applyXOMove(probeState, move);
+    if (next.winner === mark) wins.push(move);
+  }
+  return wins;
+}
+
+function findForkCreatingMoves(state: XOBoardState, mark: XOMark): number[] {
+  const probeState: XOBoardState = state.turn === mark ? state : { ...state, turn: mark };
+  const forks: number[] = [];
+  for (const move of getLegalMoves(probeState)) {
+    const after = applyXOMove(probeState, move);
+    if (after.winner === mark) continue;
+    const nextTurnState: XOBoardState = { ...after, turn: mark };
+    if (findImmediateWinningMoves(nextTurnState, mark).length >= 2) {
+      forks.push(move);
+    }
+  }
+  return forks;
+}
+
+function analyzeBoardThreats(state: XOBoardState, aiMark: XOMark): ThreatProfile {
+  const humanMark: XOMark = aiMark === 'X' ? 'O' : 'X';
+  return {
+    aiImmediateWins: findImmediateWinningMoves(state, aiMark),
+    humanImmediateWins: findImmediateWinningMoves(state, humanMark),
+    aiForkMoves: findForkCreatingMoves(state, aiMark),
+    humanForkMoves: findForkCreatingMoves(state, humanMark),
+  };
+}
+
 function evaluateHeuristic(state: XOBoardState, aiMark: XOMark): number {
   if (state.winner === aiMark) return 10000;
   const humanMark: XOMark = aiMark === 'X' ? 'O' : 'X';
@@ -254,69 +312,135 @@ function evaluateHeuristic(state: XOBoardState, aiMark: XOMark): number {
   let humanNearWins = 0;
   const aiExpiring = getExpiringCellIndex(state, aiMark);
   const humanExpiring = getExpiringCellIndex(state, humanMark);
+  const cellLineTouchAI = new Array<number>(state.board.length).fill(0);
+  const cellLineTouchHuman = new Array<number>(state.board.length).fill(0);
 
   for (const line of lines) {
-    let aiCount = 0;
-    let humanCount = 0;
-    let aiSolidCount = 0;
-    let humanSolidCount = 0;
+    const aiInfo = getEffectiveLineCounts(state, line, aiMark, aiExpiring);
+    const huInfo = getEffectiveLineCounts(state, line, humanMark, humanExpiring);
 
-    for (const idx of line) {
-      const v = state.board[idx];
-      if (v === aiMark) {
-        const isExp = idx === aiExpiring;
-        aiCount += isExp ? 0.45 : 1;
-        if (!isExp) aiSolidCount++;
-      } else if (v === humanMark) {
-        const isExp = idx === humanExpiring;
-        humanCount += isExp ? 0.45 : 1;
-        if (!isExp) humanSolidCount++;
+    // In infinity3, a player's expiring piece vanishes on their own move, so only solid pieces
+    // remain on that player's turn; opponent's expiring piece still blocks the line right now.
+    const aiBlocksHuman = aiInfo.total > 0;
+    const humanBlocksAI = huInfo.total > 0;
+
+    if (aiInfo.solid > 0 && !humanBlocksAI) {
+      const effective =
+        state.variant === 'infinity3'
+          ? aiInfo.solid + (aiInfo.total > aiInfo.solid ? 0.25 : 0)
+          : aiInfo.solid;
+      score += state.winLength === 4 ? Math.pow(6, effective) : Math.pow(10, effective);
+      if (aiInfo.solid >= state.winLength - 1) {
+        aiNearWins++;
+        score += 95;
+      } else if (state.winLength === 4 && aiInfo.solid === 2) {
+        for (const idx of line) {
+          if (state.board[idx] === null) cellLineTouchAI[idx]++;
+        }
       }
-    }
-
-    if (aiCount > 0 && humanCount === 0) {
-      score += Math.pow(10, aiCount);
-      if (aiSolidCount >= state.winLength - 1) aiNearWins++;
-    } else if (humanCount > 0 && aiCount === 0) {
-      score -= Math.pow(10, humanCount) * 1.08;
-      if (humanSolidCount >= state.winLength - 1) humanNearWins++;
+    } else if (huInfo.solid > 0 && !aiBlocksHuman) {
+      const effective =
+        state.variant === 'infinity3'
+          ? huInfo.solid + (huInfo.total > huInfo.solid ? 0.25 : 0)
+          : huInfo.solid;
+      score -= (state.winLength === 4 ? Math.pow(6, effective) : Math.pow(10, effective)) * 1.1;
+      if (huInfo.solid >= state.winLength - 1) {
+        humanNearWins++;
+        score -= 115;
+      } else if (state.winLength === 4 && huInfo.solid === 2) {
+        for (const idx of line) {
+          if (state.board[idx] === null) cellLineTouchHuman[idx]++;
+        }
+      }
     }
   }
 
   // Fork / double-threat bonus
-  if (aiNearWins >= 2) score += 450;
-  if (humanNearWins >= 2) score -= 520;
+  if (aiNearWins >= 2) score += state.turn === aiMark ? 900 : 520;
+  if (humanNearWins >= 2) score -= state.turn === humanMark ? 960 : 580;
 
-  // Center control bonus
+  // Potential fork intersection squares in 4x4
+  if (state.winLength === 4) {
+    for (let i = 0; i < state.board.length; i++) {
+      if (cellLineTouchAI[i] >= 2) score += 28 * (cellLineTouchAI[i] - 1);
+      if (cellLineTouchHuman[i] >= 2) score -= 32 * (cellLineTouchHuman[i] - 1);
+    }
+  }
+
+  // Center & key diagonal control bonus
   const centerIndices = state.size === 3 ? [4] : [5, 6, 9, 10];
   for (const c of centerIndices) {
-    if (state.board[c] === aiMark) score += 8;
-    else if (state.board[c] === humanMark) score -= 8;
+    if (state.board[c] === aiMark) score += c === aiExpiring ? 3 : 10;
+    else if (state.board[c] === humanMark) score -= c === humanExpiring ? 3 : 10;
   }
+
+  // Tempo edge bonus in non-decided positions
+  score += state.turn === aiMark ? 6 : -6;
 
   return Math.round(score);
 }
 
-function orderedMoves(state: XOBoardState): number[] {
+const STATIC_PRIORITY_3X3 = [4, 0, 2, 6, 8, 1, 3, 5, 7];
+const STATIC_PRIORITY_4X4 = [5, 6, 9, 10, 0, 3, 12, 15, 1, 2, 4, 7, 8, 11, 13, 14];
+
+function orderedMoves(
+  state: XOBoardState,
+  pvMove?: number,
+  threats?: ThreatProfile,
+  aiMark?: XOMark
+): number[] {
   const legal = getLegalMoves(state);
   if (legal.length <= 1) return legal;
 
-  const priority =
-    state.size === 3
-      ? [4, 0, 2, 6, 8, 1, 3, 5, 7]
-      : [5, 6, 9, 10, 0, 3, 12, 15, 1, 2, 4, 7, 8, 11, 13, 14];
+  const basePriority = state.size === 3 ? STATIC_PRIORITY_3X3 : STATIC_PRIORITY_4X4;
   const orderMap = new Map<number, number>();
-  priority.forEach((idx, rank) => orderMap.set(idx, rank));
+  basePriority.forEach((idx, rank) => orderMap.set(idx, rank));
 
-  return [...legal].sort((a, b) => (orderMap.get(a) ?? 99) - (orderMap.get(b) ?? 99));
+  const immediateSet = new Set<number>();
+  const blockSet = new Set<number>();
+  const forkSet = new Set<number>();
+
+  if (threats && aiMark) {
+    const isAiTurn = state.turn === aiMark;
+    for (const m of isAiTurn ? threats.aiImmediateWins : threats.humanImmediateWins) immediateSet.add(m);
+    for (const m of isAiTurn ? threats.humanImmediateWins : threats.aiImmediateWins) blockSet.add(m);
+    for (const m of isAiTurn ? threats.aiForkMoves : threats.humanForkMoves) forkSet.add(m);
+  }
+
+  return [...legal].sort((a, b) => {
+    if (pvMove !== undefined) {
+      if (a === pvMove) return -1;
+      if (b === pvMove) return 1;
+    }
+    const aImm = immediateSet.has(a) ? 0 : blockSet.has(a) ? 1 : forkSet.has(a) ? 2 : 3;
+    const bImm = immediateSet.has(b) ? 0 : blockSet.has(b) ? 1 : forkSet.has(b) ? 2 : 3;
+    if (aImm !== bImm) return aImm - bImm;
+    return (orderMap.get(a) ?? 99) - (orderMap.get(b) ?? 99);
+  });
 }
 
-function makeStateKey(state: XOBoardState, remainingDepth: number, maximizing: boolean): string {
+interface TTEntry {
+  depth: number;
+  flag: 'exact' | 'lower' | 'upper';
+  value: number;
+  bestMove?: number;
+}
+
+function makeStateKey(state: XOBoardState, maximizing: boolean): string {
   const b = state.board.map((c) => c ?? '_').join('');
   if (state.variant === 'infinity3') {
-    return `${b}|${state.turn}|${state.xQueue.join(',')}|${state.oQueue.join(',')}|${remainingDepth}|${maximizing ? 1 : 0}`;
+    return `${b}|${state.turn}|${state.xQueue.join(',')}|${state.oQueue.join(',')}|${maximizing ? 1 : 0}`;
   }
-  return `${b}|${state.turn}|${remainingDepth}|${maximizing ? 1 : 0}`;
+  return `${b}|${state.turn}|${maximizing ? 1 : 0}`;
+}
+
+interface SearchContext {
+  aiMark: XOMark;
+  tt: Map<string, TTEntry>;
+  nodes: number;
+  maxNodes: number;
+  deadlineMs: number;
+  aborted: boolean;
 }
 
 function alphabeta(
@@ -326,32 +450,59 @@ function alphabeta(
   alpha: number,
   beta: number,
   maximizing: boolean,
-  aiMark: XOMark,
-  tt: Map<string, number>
+  ctx: SearchContext
 ): number {
-  const humanMark: XOMark = aiMark === 'X' ? 'O' : 'X';
-  if (state.winner === aiMark) return 10000 - depth * 20;
+  ctx.nodes++;
+  if ((ctx.nodes & 255) === 0 && Date.now() >= ctx.deadlineMs) {
+    ctx.aborted = true;
+    return 0;
+  }
+  if (ctx.nodes >= ctx.maxNodes) {
+    ctx.aborted = true;
+    return 0;
+  }
+
+  const humanMark: XOMark = ctx.aiMark === 'X' ? 'O' : 'X';
+  if (state.winner === ctx.aiMark) return 10000 - depth * 20;
   if (state.winner === humanMark) return -10000 + depth * 20;
   if (state.winner === 'draw') return 0;
-  if (depth >= maxDepth) {
-    return evaluateHeuristic(state, aiMark);
-  }
 
   const remaining = maxDepth - depth;
-  const key = makeStateKey(state, remaining, maximizing);
-  const cached = tt.get(key);
-  if (cached !== undefined && state.variant !== 'classic3') {
-    return cached;
+  if (remaining <= 0) {
+    return evaluateHeuristic(state, ctx.aiMark);
   }
 
-  const moves = orderedMoves(state);
+  const alphaOrig = alpha;
+  const betaOrig = beta;
+  const key = makeStateKey(state, maximizing);
+  const cached = ctx.tt.get(key);
+  if (cached && cached.depth >= remaining && state.variant !== 'classic3') {
+    const adjVal =
+      cached.value >= 9000
+        ? cached.value - depth * 20
+        : cached.value <= -9000
+          ? cached.value + depth * 20
+          : cached.value;
+    if (cached.flag === 'exact') return adjVal;
+    if (cached.flag === 'lower') alpha = Math.max(alpha, adjVal);
+    else if (cached.flag === 'upper') beta = Math.min(beta, adjVal);
+    if (alpha >= beta) return adjVal;
+  }
+
+  const moves = orderedMoves(state, cached?.bestMove);
   let best: number;
+  let bestMove = moves[0];
+
   if (maximizing) {
     best = -Infinity;
     for (const move of moves) {
       const next = applyXOMove(state, move);
-      const val = alphabeta(next, depth + 1, maxDepth, alpha, beta, false, aiMark, tt);
-      if (val > best) best = val;
+      const val = alphabeta(next, depth + 1, maxDepth, alpha, beta, false, ctx);
+      if (ctx.aborted) return 0;
+      if (val > best) {
+        best = val;
+        bestMove = move;
+      }
       if (best > alpha) alpha = best;
       if (alpha >= beta) break;
     }
@@ -359,37 +510,94 @@ function alphabeta(
     best = Infinity;
     for (const move of moves) {
       const next = applyXOMove(state, move);
-      const val = alphabeta(next, depth + 1, maxDepth, alpha, beta, true, aiMark, tt);
-      if (val < best) best = val;
+      const val = alphabeta(next, depth + 1, maxDepth, alpha, beta, true, ctx);
+      if (ctx.aborted) return 0;
+      if (val < best) {
+        best = val;
+        bestMove = move;
+      }
       if (best < beta) beta = best;
       if (alpha >= beta) break;
     }
   }
 
-  if (tt.size < 20000 && alpha < best && best < beta) {
-    tt.set(key, best);
+  if (ctx.tt.size < 35000) {
+    const flag: TTEntry['flag'] =
+      best <= alphaOrig ? 'upper' : best >= betaOrig ? 'lower' : 'exact';
+    const storedVal =
+      best >= 9000 ? best + depth * 20 : best <= -9000 ? best - depth * 20 : best;
+    ctx.tt.set(key, { depth: remaining, flag, value: storedVal, bestMove });
   }
   return best;
 }
 
 function findImmediateWinningMove(state: XOBoardState, mark: XOMark): number | null {
-  const probeState: XOBoardState = state.turn === mark ? state : { ...state, turn: mark };
-  for (const move of getLegalMoves(probeState)) {
-    const next = applyXOMove(probeState, move);
-    if (next.winner === mark) return move;
-  }
-  return null;
+  const wins = findImmediateWinningMoves(state, mark);
+  return wins.length > 0 ? wins[0] : null;
 }
 
 function getSearchMaxDepth(state: XOBoardState): number {
   if (state.variant === 'classic3') return 9;
   const openCount = state.board.filter((c) => c === null).length;
   if (state.variant === 'infinity3') {
-    return openCount <= 4 ? 8 : 6;
+    return openCount <= 4 ? 9 : 7;
   }
-  if (openCount <= 7) return 7;
-  if (openCount <= 11) return 5;
-  return 4;
+  if (openCount <= 8) return 9;
+  if (openCount <= 12) return 7;
+  return 6;
+}
+
+function searchBestMovesWithIterativeDeepening(
+  state: XOBoardState,
+  aiMark: XOMark,
+  targetDepth: number,
+  budgetMs = 45
+): { move: number; score: number }[] {
+  const threats = analyzeBoardThreats(state, aiMark);
+  let candidates = orderedMoves(state, undefined, threats, aiMark);
+  const tt = new Map<string, TTEntry>();
+  const deadlineMs = Date.now() + budgetMs;
+
+  let completedMoveScores: { move: number; score: number }[] = candidates.map((m) => ({
+    move: m,
+    score: 0,
+  }));
+
+  const startDepth = state.variant === 'classic3' ? targetDepth : 2;
+  for (let d = startDepth; d <= targetDepth; d++) {
+    const ctx: SearchContext = {
+      aiMark,
+      tt,
+      nodes: 0,
+      maxNodes: 28000,
+      deadlineMs,
+      aborted: false,
+    };
+
+    const currentScores: { move: number; score: number }[] = [];
+    for (const move of candidates) {
+      const next = applyXOMove(state, move);
+      const val = alphabeta(next, 1, d, -Infinity, Infinity, false, ctx);
+      if (ctx.aborted) break;
+      currentScores.push({ move, score: val });
+    }
+
+    if (ctx.aborted) {
+      break;
+    }
+
+    currentScores.sort((a, b) => b.score - a.score);
+    completedMoveScores = currentScores;
+    candidates = currentScores.map((s) => s.move);
+
+    // Stop early if a forced mate is already found
+    if (completedMoveScores[0] && completedMoveScores[0].score >= 9800) {
+      break;
+    }
+    if (Date.now() >= deadlineMs) break;
+  }
+
+  return completedMoveScores;
 }
 
 export function chooseAIMove(
@@ -403,7 +611,7 @@ export function chooseAIMove(
   const aiMark = state.turn;
   const humanMark: XOMark = aiMark === 'X' ? 'O' : 'X';
 
-  // Dynamic opening variety among game-theoretically optimal openings
+  // Dynamic opening variety among strong openings
   if (state.moveHistory.length === 0) {
     if (difficulty === 'expert') {
       const optimalOpenings =
@@ -416,9 +624,14 @@ export function chooseAIMove(
 
   if (difficulty === 'easy') {
     const winMove = findImmediateWinningMove(state, aiMark);
-    if (winMove !== null && rng() < 0.55) return winMove;
+    if (winMove !== null && rng() < 0.6) return winMove;
     const blockMove = findImmediateWinningMove(state, humanMark);
-    if (blockMove !== null && rng() < 0.4) return blockMove;
+    if (blockMove !== null && rng() < 0.45) return blockMove;
+    if (rng() < 0.72) {
+      const preferred = orderedMoves(state);
+      const topSlice = preferred.slice(0, Math.min(preferred.length, state.size === 3 ? 4 : 6));
+      return topSlice[Math.floor(rng() * topSlice.length)];
+    }
     return legal[Math.floor(rng() * legal.length)];
   }
 
@@ -426,32 +639,41 @@ export function chooseAIMove(
     const winMove = findImmediateWinningMove(state, aiMark);
     if (winMove !== null) return winMove;
     const blockMove = findImmediateWinningMove(state, humanMark);
-    if (blockMove !== null && rng() < 0.85) return blockMove;
-    if (rng() < 0.3) {
-      return legal[Math.floor(rng() * legal.length)];
-    }
+    if (blockMove !== null && rng() < 0.94) return blockMove;
+
+    const forkMove = findForkCreatingMoves(state, aiMark)[0];
+    if (forkMove !== undefined && rng() < 0.8) return forkMove;
+
+    const oppFork = findForkCreatingMoves(state, humanMark)[0];
+    if (oppFork !== undefined && rng() < 0.72) return oppFork;
+
+    const ranked = searchBestMovesWithIterativeDeepening(
+      state,
+      aiMark,
+      state.variant === 'classic3' ? 4 : 3,
+      15
+    );
+    const bestVal = ranked[0]?.score ?? 0;
+    const safePool = ranked.filter((item) => item.score >= bestVal - 40 && item.score > -9000);
+    const pool = safePool.length > 0 ? safePool.slice(0, 3) : ranked.slice(0, 2);
+    return pool[Math.floor(rng() * pool.length)]?.move ?? legal[0];
   }
 
-  // Expert (or medium's tactical branch): immediate win check then alpha-beta minimax
+  // Expert: immediate win check then iterative-deepening alpha-beta minimax
   const immediateWin = findImmediateWinningMove(state, aiMark);
   if (immediateWin !== null) return immediateWin;
 
   const maxDepth = getSearchMaxDepth(state);
-  const candidates = orderedMoves(state);
-  const tt = new Map<string, number>();
-  let bestScore = -Infinity;
-  let bestMoves: number[] = [];
+  const ranked = searchBestMovesWithIterativeDeepening(state, aiMark, maxDepth, 45);
+  if (ranked.length === 0) return legal[0];
 
-  for (const move of candidates) {
-    const next = applyXOMove(state, move);
-    const val = alphabeta(next, 1, maxDepth, -Infinity, Infinity, false, aiMark, tt);
-    if (val > bestScore) {
-      bestScore = val;
-      bestMoves = [move];
-    } else if (val === bestScore) {
-      bestMoves.push(move);
-    }
-  }
+  const bestScore = ranked[0].score;
+  // Exact-tie optimal moves; in deep non-forced classic4 positions also mix near-equivalent top moves
+  const nearTolerance =
+    state.variant === 'classic4' && Math.abs(bestScore) < 5000 ? 6 : 0;
+  const bestMoves = ranked
+    .filter((item) => item.score >= bestScore - nearTolerance)
+    .map((item) => item.move);
 
   if (bestMoves.length === 0) return legal[0];
   return bestMoves[Math.floor(rng() * bestMoves.length)];

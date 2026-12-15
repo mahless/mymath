@@ -864,27 +864,131 @@ interface TemplatePoolEntry {
   info: ParsedMaskInfo;
 }
 
+function buildProceduralCrosswordTemplates(): {
+  id: string;
+  nameAr: string;
+  difficulties: DifficultyLevel[];
+  grid: string[];
+}[] {
+  const specs: {
+    size: number;
+    difficulties: DifficultyLevel[];
+    label: string;
+    targetCount: number;
+    minWhiteRatio: number;
+    maxWhiteRatio: number;
+    minIntersections: number;
+    minSlots: number;
+    maxSevenRuns: number;
+  }[] = [
+    { size: 5, difficulties: ['beginner', 'easy'], label: 'مبتكر 5×5', targetCount: 6, minWhiteRatio: 0.68, maxWhiteRatio: 0.84, minIntersections: 5, minSlots: 6, maxSevenRuns: 0 },
+    { size: 6, difficulties: ['easy', 'medium'], label: 'مبتكر 6×6', targetCount: 6, minWhiteRatio: 0.66, maxWhiteRatio: 0.82, minIntersections: 8, minSlots: 7, maxSevenRuns: 0 },
+    { size: 7, difficulties: ['medium', 'hard'], label: 'مبتكر 7×7', targetCount: 7, minWhiteRatio: 0.63, maxWhiteRatio: 0.78, minIntersections: 10, minSlots: 9, maxSevenRuns: 2 },
+    { size: 8, difficulties: ['hard', 'expert'], label: 'مبتكر 8×8', targetCount: 6, minWhiteRatio: 0.60, maxWhiteRatio: 0.76, minIntersections: 12, minSlots: 10, maxSevenRuns: 2 },
+    { size: 9, difficulties: ['expert'], label: 'مبتكر 9×9', targetCount: 6, minWhiteRatio: 0.58, maxWhiteRatio: 0.74, minIntersections: 16, minSlots: 12, maxSevenRuns: 2 },
+  ];
+
+  const generated: { id: string; nameAr: string; difficulties: DifficultyLevel[]; grid: string[] }[] = [];
+  const baseSeen = new Set<string>(CROSSWORD_BASE_TEMPLATES.map((t) => t.grid.join('/')));
+
+  for (const spec of specs) {
+    const rng = createRng(0x71c3a500 + spec.size * 9973);
+    let found = 0;
+    const total = spec.size * spec.size;
+
+    for (let attempt = 0; attempt < 420 && found < spec.targetCount; attempt++) {
+      const cells = new Array<string>(total).fill('.');
+      const toggle = (r: number, c: number, ch: '.' | '#') => {
+        cells[r * spec.size + c] = ch;
+        cells[(spec.size - 1 - r) * spec.size + (spec.size - 1 - c)] = ch;
+      };
+
+      // For 8x8 and 9x9, seed 1-3 central/offset symmetric blockers so runs stay <= 7 cleanly
+      if (spec.size >= 8) {
+        const spines = 2 + Math.floor(rng.next() * 3);
+        for (let s = 0; s < spines; s++) {
+          const r = Math.floor(rng.next() * spec.size);
+          const c = 1 + Math.floor(rng.next() * (spec.size - 2));
+          toggle(r, c, '#');
+        }
+      }
+
+      const targetBlocks = Math.floor(total * (1 - (spec.minWhiteRatio + rng.next() * (spec.maxWhiteRatio - spec.minWhiteRatio))));
+      let blockAttempts = 0;
+      while (cells.filter((x) => x === '#').length < targetBlocks && blockAttempts < total * 2) {
+        blockAttempts++;
+        const r = Math.floor(rng.next() * spec.size);
+        const c = Math.floor(rng.next() * spec.size);
+        if (cells[r * spec.size + c] === '#') continue;
+        toggle(r, c, '#');
+        // Quick local 2-letter stub guard: rollback immediately if it creates an isolated length-2 span
+        const rowStr = cells.slice(r * spec.size, (r + 1) * spec.size).join('');
+        const oppR = spec.size - 1 - r;
+        const oppRowStr = cells.slice(oppR * spec.size, (oppR + 1) * spec.size).join('');
+        if (/(^|#)\.{1,2}(#|$)/.test(rowStr) || /(^|#)\.{1,2}(#|$)/.test(oppRowStr)) {
+          toggle(r, c, '.');
+        }
+      }
+
+      const grid: string[] = [];
+      for (let r = 0; r < spec.size; r++) {
+        grid.push(cells.slice(r * spec.size, (r + 1) * spec.size).join(''));
+      }
+      const sig = grid.join('/');
+      if (baseSeen.has(sig) || !validateMaskGeometry(grid)) continue;
+
+      const parsed = parseMaskInfo(`cw_proc_${spec.size}_${found}`, spec.label, grid);
+      if (parsed.slots.length < spec.minSlots) continue;
+      if (parsed.slots.some((s) => s.length < 3 || s.length > 7)) continue;
+      if (parsed.intersections.length < spec.minIntersections) continue;
+      const sevenCount = parsed.slots.filter((s) => s.length === 7).length;
+      if (sevenCount > spec.maxSevenRuns) continue;
+
+      baseSeen.add(sig);
+      generated.push({
+        id: `cw_proc_${spec.size}_${found}`,
+        nameAr: spec.label,
+        difficulties: spec.difficulties,
+        grid,
+      });
+      found++;
+    }
+  }
+  return generated;
+}
+
+const ALL_BASE_AND_PROCEDURAL_TEMPLATES = [
+  ...CROSSWORD_BASE_TEMPLATES,
+  ...buildProceduralCrosswordTemplates(),
+];
+
 const ALL_TEMPLATE_VARIANTS: TemplatePoolEntry[] = (() => {
   const pool: TemplatePoolEntry[] = [];
   const seenGrids = new Set<string>();
 
-  for (const tpl of CROSSWORD_BASE_TEMPLATES) {
+  for (const tpl of ALL_BASE_AND_PROCEDURAL_TEMPLATES) {
     if (!validateMaskGeometry(tpl.grid)) continue;
 
     const r90 = rotateGrid90(tpl.grid);
     const r180 = rotateGrid90(r90);
     const r270 = rotateGrid90(r180);
     const fh = flipGridHorizontal(tpl.grid);
-    const candidates: { suffix: string; grid: string[] }[] = [
-      { suffix: 'v0', grid: tpl.grid },
-      { suffix: 'v1', grid: fh },
-      { suffix: 'v2', grid: flipGridVertical(tpl.grid) },
-      { suffix: 'v3', grid: r90 },
-      { suffix: 'v4', grid: r180 },
-      { suffix: 'v5', grid: r270 },
-      { suffix: 'v6', grid: rotateGrid90(fh) },
-      { suffix: 'v7', grid: rotateGrid90(rotateGrid90(rotateGrid90(fh))) },
-    ];
+    const isProcedural = tpl.id.startsWith('cw_proc_');
+    const candidates: { suffix: string; grid: string[] }[] = isProcedural
+      ? [
+          { suffix: 'v0', grid: tpl.grid },
+          { suffix: 'v3', grid: r90 },
+        ]
+      : [
+          { suffix: 'v0', grid: tpl.grid },
+          { suffix: 'v1', grid: fh },
+          { suffix: 'v2', grid: flipGridVertical(tpl.grid) },
+          { suffix: 'v3', grid: r90 },
+          { suffix: 'v4', grid: r180 },
+          { suffix: 'v5', grid: r270 },
+          { suffix: 'v6', grid: rotateGrid90(fh) },
+          { suffix: 'v7', grid: rotateGrid90(rotateGrid90(rotateGrid90(fh))) },
+        ];
 
     for (const cand of candidates) {
       const sig = cand.grid.join('/');
@@ -1039,11 +1143,23 @@ function solveMaskWithBacktracking(
   const usedWords = new Set<number>();
   const gridCategoryCounts: Record<string, number> = {};
 
-  // Precompute neighbor slot list per slot for fast forward-checking
+  // Precompute neighbor slot list + exact intersection coordinates per slot
   const slotNeighbors: number[][] = Array.from({ length: numSlots }, () => []);
+  const slotCrossings: { otherSlot: number; posSelf: number; posOther: number }[][] =
+    Array.from({ length: numSlots }, () => []);
   for (const ix of mask.intersections) {
     slotNeighbors[ix.slotA].push(ix.slotB);
     slotNeighbors[ix.slotB].push(ix.slotA);
+    slotCrossings[ix.slotA].push({
+      otherSlot: ix.slotB,
+      posSelf: ix.posA,
+      posOther: ix.posB,
+    });
+    slotCrossings[ix.slotB].push({
+      otherSlot: ix.slotA,
+      posSelf: ix.posB,
+      posOther: ix.posA,
+    });
   }
 
   let steps = 0;
@@ -1077,18 +1193,56 @@ function solveMaskWithBacktracking(
     return bestSlot === -1 ? null : { slotIdx: bestSlot, candidates: bestCandidates };
   }
 
-  function orderCandidates(cands: number[]): number[] {
+  /**
+   * Arc-Consistency (AC-3 lookahead): compute allowed letter sets at every unassigned
+   * intersection of `slotIdx`, pruning dead-end words before branching.
+   */
+  function filterAndOrderCandidates(slotIdx: number, cands: number[]): number[] {
+    const allowedAtPos = new Map<number, Map<string, number>>();
+
+    for (const cross of slotCrossings[slotIdx]) {
+      if (assignedWordIds[cross.otherSlot] !== -1) continue;
+      if (gridState[mask.slots[slotIdx].cellIndices[cross.posSelf]] !== null) continue;
+
+      const nbCands = getMatchingWordIds(
+        mask.slots[cross.otherSlot].length,
+        getSlotConstraints(cross.otherSlot),
+        usedWords
+      );
+      if (nbCands.length === 0) return [];
+
+      const letterSupport = new Map<string, number>();
+      for (const nbId of nbCands) {
+        const ch = INDEXED_WORDS[nbId].chars[cross.posOther];
+        letterSupport.set(ch, (letterSupport.get(ch) ?? 0) + 1);
+      }
+      allowedAtPos.set(cross.posSelf, letterSupport);
+    }
+
     const recentWords = diversityCtx?.recentWordCounts;
     const recentCats = diversityCtx?.recentCategoryCounts;
+    const scored: { id: number; score: number }[] = [];
 
-    // Score candidates by: difficulty tier + in-grid category freshness + session domain balance - word recency penalty + jitter
-    const scored = cands.map((id) => {
+    for (const id of cands) {
       const w = INDEXED_WORDS[id];
+      let supported = true;
+      let arcSupportScore = 0;
+
+      for (const [posSelf, supportMap] of allowedAtPos) {
+        const cnt = supportMap.get(w.chars[posSelf]);
+        if (!cnt) {
+          supported = false;
+          break;
+        }
+        arcSupportScore += Math.min(4.0, Math.log2(cnt + 1) * 0.85);
+      }
+      if (!supported) continue;
+
       const baseWeight = w.tierWeight[difficulty];
       const cat = w.entry.category;
       const catInGrid = gridCategoryCounts[cat] ?? 0;
       const inGridCatBonus =
-        catInGrid === 0 ? 6.5 : catInGrid === 1 ? 2.0 : catInGrid === 2 ? -2.5 : -6.0;
+        catInGrid === 0 ? 11.0 : catInGrid === 1 ? 1.5 : catInGrid === 2 ? -5.0 : -11.0;
 
       const recentWordWeight = recentWords?.[w.entry.word] ?? 0;
       const wordRecencyPenalty =
@@ -1097,16 +1251,18 @@ function solveMaskWithBacktracking(
       const recentCatLoad = recentCats?.[cat] ?? 0;
       const sessionCatBonus = Math.max(-3.0, 2.5 - recentCatLoad * 0.65);
 
-      return {
+      scored.push({
         id,
         score:
           baseWeight +
           inGridCatBonus +
-          sessionCatBonus -
+          sessionCatBonus +
+          arcSupportScore -
           wordRecencyPenalty +
           rng.next() * 7.2,
-      };
-    });
+      });
+    }
+
     scored.sort((a, b) => b.score - a.score);
     return scored.map((x) => x.id);
   }
@@ -1120,7 +1276,8 @@ function solveMaskWithBacktracking(
 
     const { slotIdx, candidates } = next;
     const slot = mask.slots[slotIdx];
-    const ordered = orderCandidates(candidates);
+    const ordered = filterAndOrderCandidates(slotIdx, candidates);
+    if (ordered.length === 0) return false;
 
     for (const wordId of ordered) {
       if (steps > maxSteps) return false;
@@ -1469,12 +1626,12 @@ export function generateUniqueCrosswordPuzzle(
     recentCategoryCounts,
   };
   const solvedCandidates: { puzzle: CrosswordPuzzle; richness: number }[] = [];
-  const TARGET_CANDIDATES = 3;
-  const stepBudget = difficulty === 'expert' ? 7500 : 10000;
+  const TARGET_CANDIDATES = 5;
+  const stepBudget = difficulty === 'expert' ? 8500 : 10000;
   const genStartMs = Date.now();
 
   for (let attempt = 0; attempt < meta.maxAttempts; attempt++) {
-    if (!isDaily && solvedCandidates.length >= 1 && Date.now() - genStartMs > 380) {
+    if (!isDaily && solvedCandidates.length >= 1 && Date.now() - genStartMs > 340) {
       break;
     }
     const attemptSeed = (baseSeed + attempt * 2654435761) >>> 0;
@@ -1548,7 +1705,7 @@ export function generateUniqueCrosswordPuzzle(
     // Short-circuit if we collected enough candidates or achieved a near-ideal fill
     if (
       solvedCandidates.length >= TARGET_CANDIDATES ||
-      (freshRatio === 1 && catCoverage >= 0.72 && patternBonus > 0 && attempt >= 1)
+      (freshRatio === 1 && catCoverage >= 0.8 && patternBonus > 0 && attempt >= 1)
     ) {
       break;
     }

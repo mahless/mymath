@@ -5,6 +5,7 @@ interface NumberPadProps {
   disabled: boolean;
   maxDigit?: number;
   hideZero?: boolean;
+  completedDigits?: ReadonlySet<string>;
   onDigit: (digit: string) => void;
   onBackspace: () => void;
   onRestart: () => void;
@@ -16,6 +17,7 @@ export const NumberPad: React.FC<NumberPadProps> = ({
   disabled,
   maxDigit = 9,
   hideZero = false,
+  completedDigits,
   onDigit,
   onBackspace,
   onRestart,
@@ -39,18 +41,26 @@ export const NumberPad: React.FC<NumberPadProps> = ({
       className="mx-auto w-full max-w-sm rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900/95 sm:p-2.5"
     >
       <div className={`grid ${colsClass} gap-1.5 sm:gap-2`}>
-        {digits.map((d) => (
-          <button
-            key={d}
-            type="button"
-            disabled={disabled}
-            onClick={() => onDigit(d)}
-            aria-label={`الرقم ${d}`}
-            className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 font-num text-lg font-bold text-slate-900 transition hover:bg-slate-100 active:scale-95 disabled:opacity-40 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 sm:min-h-[48px] sm:text-xl"
-          >
-            {d}
-          </button>
-        ))}
+        {digits.map((d) => {
+          const isCompleted = Boolean(completedDigits?.has(d));
+          return (
+            <button
+              key={d}
+              type="button"
+              disabled={disabled}
+              data-digit-completed={isCompleted ? 'true' : 'false'}
+              onClick={() => onDigit(d)}
+              aria-label={isCompleted ? `الرقم ${d} (مكتمل)` : `الرقم ${d}`}
+              className={`flex min-h-[44px] items-center justify-center rounded-xl border font-num text-lg font-bold transition active:scale-95 disabled:opacity-40 sm:min-h-[48px] sm:text-xl ${
+                isCompleted
+                  ? 'border-emerald-200/80 bg-emerald-50/70 text-emerald-700/75 opacity-60 hover:opacity-90 dark:border-emerald-800/50 dark:bg-emerald-950/40 dark:text-emerald-300/75'
+                  : 'border-slate-200 bg-slate-50 text-slate-900 hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700'
+              }`}
+            >
+              {d}
+            </button>
+          );
+        })}
         {!hideZero && (
           <button
             type="button"

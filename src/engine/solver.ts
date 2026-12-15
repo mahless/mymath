@@ -248,8 +248,15 @@ export function countSolutions(
 
   let totalSolutions = 0;
   let firstSolution: number[] | null = null;
+  let nodesVisited = 0;
+  const MAX_SOLVER_NODES = 12000;
 
-  const getCandidates = (idx: number, curVals: (number | null)[], curLows: number[], curHighs: number[]): number[] => {
+  const getCandidates = (
+    idx: number,
+    curVals: (number | null)[],
+    curLows: number[],
+    curHighs: number[]
+  ): number[] => {
     const lo = curLows[idx];
     const hi = curHighs[idx];
     if (op === 'mul' || op === 'div') {
@@ -259,6 +266,27 @@ export function countSolutions(
         if (productIdx !== idx && curVals[productIdx] !== null) {
           return getDivisorsInRange(curVals[productIdx]!, lo, hi);
         }
+      }
+      // Or if idx IS the product and a factor is already known, step by multiples of that factor
+      let knownStep = 1;
+      for (const eq of cellEqs[idx]) {
+        const productIdx = op === 'mul' ? eq.cellIndices[2] : eq.cellIndices[0];
+        if (productIdx === idx) {
+          const fA = op === 'mul' ? curVals[eq.cellIndices[0]] : curVals[eq.cellIndices[1]];
+          const fB = op === 'mul' ? curVals[eq.cellIndices[1]] : curVals[eq.cellIndices[2]];
+          const factor = fA ?? fB;
+          if (factor !== null && factor > knownStep) {
+            knownStep = factor;
+          }
+        }
+      }
+      if (knownStep > 1) {
+        const cands: number[] = [];
+        const firstMult = Math.ceil(lo / knownStep) * knownStep;
+        for (let v = firstMult; v <= hi; v += knownStep) {
+          cands.push(v);
+        }
+        return cands;
       }
     }
     const cands: number[] = [];
@@ -270,6 +298,11 @@ export function countSolutions(
 
   const search = (curVals: (number | null)[], curLows: number[], curHighs: number[]) => {
     if (totalSolutions >= maxSolutions) return;
+    if (++nodesVisited > MAX_SOLVER_NODES) {
+      // Conservative bailout: treat unresolved branch as non-unique rather than hanging
+      totalSolutions = maxSolutions;
+      return;
+    }
 
     // Pick unassigned variable with smallest domain (MRV) and highest degree tie-breaker
     let bestIdx = -1;
@@ -283,7 +316,11 @@ export function countSolutions(
       if (bestIdx === -1 || span < bestCands.length || (span === bestCands.length && deg > bestDeg)) {
         const cands = getCandidates(i, curVals, curLows, curHighs);
         if (cands.length === 0) return;
-        if (bestIdx === -1 || cands.length < bestCands.length || (cands.length === bestCands.length && deg > bestDeg)) {
+        if (
+          bestIdx === -1 ||
+          cands.length < bestCands.length ||
+          (cands.length === bestCands.length && deg > bestDeg)
+        ) {
           bestIdx = i;
           bestCands = cands;
           bestDeg = deg;

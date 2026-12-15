@@ -10,7 +10,7 @@ import {
   Sparkles,
   WifiOff,
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MAX_MISTAKES, formatDuration, getRemainingHearts } from '../engine/scoring';
 import { SUDOKU_DIFFICULTY_CONFIGS } from '../engine/sudoku';
 import type { SudokuProgressCheck, SudokuPuzzle } from '../engine/types';
@@ -93,6 +93,23 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
   const selectedCell = selectedCellIndex !== null ? puzzle.cells[selectedCellIndex] : null;
   const canEditSelected = selectedCell !== null && !selectedCell.given && gameStatus === 'playing';
   const remainingHearts = getRemainingHearts(mistakes);
+
+  const completedDigits = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const cell of puzzle.cells) {
+      const val = cell.given ? cell.solution : inputs[cell.index];
+      if (typeof val === 'number' && val === cell.solution) {
+        counts.set(val, (counts.get(val) ?? 0) + 1);
+      }
+    }
+    const done = new Set<string>();
+    for (let d = 1; d <= puzzle.size; d++) {
+      if ((counts.get(d) ?? 0) === puzzle.size) {
+        done.add(String(d));
+      }
+    }
+    return done;
+  }, [puzzle.cells, puzzle.size, inputs]);
 
   return (
     <div className="min-h-screen w-full px-3 py-2 sm:px-6 sm:py-5">
@@ -276,6 +293,7 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
               disabled={!canEditSelected}
               maxDigit={puzzle.size}
               hideZero
+              completedDigits={completedDigits}
               onDigit={onDigit}
               onBackspace={onBackspace}
               onRestart={onRestartPuzzle}

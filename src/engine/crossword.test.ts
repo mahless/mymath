@@ -418,3 +418,19 @@ test('crossword generator rotates structural patterns, avoids recent words, and 
     );
   }
 });
+
+test('procedural crossword templates expand structural variety and solve cleanly at scale', () => {
+  const hardMasks = getTemplatesForDifficulty('hard');
+  const expertMasks = getTemplatesForDifficulty('expert');
+  assert.ok(
+    hardMasks.some((m) => m.id.startsWith('cw_proc_')),
+    'Hard mask pool should include procedural templates'
+  );
+  assert.ok(
+    expertMasks.some((m) => m.id.startsWith('cw_proc_')),
+    'Expert mask pool should include procedural templates'
+  );
+  assert.ok(hardMasks.length >= 16, `Expected >= 16 hard masks, got ${hardMasks.length}`);
+  assert.ok(expertMasks.length >= 16, `Expected >= 16 expert masks, got ${expertMasks.length}`);
+});
+

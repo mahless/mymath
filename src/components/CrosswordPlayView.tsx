@@ -72,6 +72,7 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
   victorySummary,
   onSelectCell,
   onSelectWord,
+  onToggleDirection,
   onChar,
   onBackspace,
   onUseHint,
@@ -253,19 +254,50 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
           >
             <div className="relative flex h-full flex-col items-center gap-2.5 rounded-[23px] bg-white px-2.5 py-2.5 dark:bg-slate-900 sm:gap-3.5 sm:p-5">
               {/* Active Clue Banner directly above board */}
-              {activeWord && (
-                <div
-                  data-testid="active-clue-banner"
-                  className="flex min-h-[52px] w-full items-center justify-center rounded-2xl border border-indigo-200/80 bg-indigo-50/75 px-4 py-2.5 text-center dark:border-indigo-800/70 dark:bg-indigo-950/40 sm:min-h-[58px] sm:px-5 sm:py-3"
-                >
-                  <p
-                    data-testid="active-clue-text"
-                    className="text-base font-bold leading-relaxed text-slate-900 dark:text-slate-100 sm:text-lg"
+              {activeWord && (() => {
+                const canToggleAtCell = Boolean(
+                  onToggleDirection &&
+                    selectedCell &&
+                    !selectedCell.isBlack &&
+                    selectedCell.acrossWordId &&
+                    selectedCell.downWordId
+                );
+                return (
+                  <div
+                    data-testid="active-clue-banner"
+                    onClick={canToggleAtCell ? () => onToggleDirection?.() : undefined}
+                    role={canToggleAtCell ? 'button' : undefined}
+                    tabIndex={canToggleAtCell ? 0 : undefined}
+                    onKeyDown={
+                      canToggleAtCell
+                        ? (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onToggleDirection?.();
+                            }
+                          }
+                        : undefined
+                    }
+                    title={canToggleAtCell ? 'اضغط لتبديل الاتجاه (أفقي / رأسي)' : undefined}
+                    className={`flex min-h-[52px] w-full flex-col items-center justify-center gap-0.5 rounded-2xl border border-indigo-200/80 bg-indigo-50/75 px-4 py-2 text-center dark:border-indigo-800/70 dark:bg-indigo-950/40 sm:min-h-[58px] sm:px-5 sm:py-2.5 ${
+                      canToggleAtCell
+                        ? 'cursor-pointer transition hover:bg-indigo-100/70 dark:hover:bg-indigo-950/65'
+                        : ''
+                    }`}
                   >
-                    {activeWord.clue}
-                  </p>
-                </div>
-              )}
+                    <span className="font-num text-[11px] font-bold tracking-wide text-indigo-700/90 dark:text-indigo-300/90 sm:text-xs">
+                      {activeWord.number} · {activeWord.direction === 'across' ? 'أفقي' : 'رأسي'} ·{' '}
+                      {activeWord.length} أحرف
+                    </span>
+                    <p
+                      data-testid="active-clue-text"
+                      className="text-base font-bold leading-relaxed text-slate-900 dark:text-slate-100 sm:text-lg"
+                    >
+                      {activeWord.clue}
+                    </p>
+                  </div>
+                );
+              })()}
 
               <CrosswordGrid
                 puzzle={puzzle}

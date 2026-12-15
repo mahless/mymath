@@ -48,10 +48,11 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
     return set;
   }, [puzzle, activeEquationIds]);
 
-  // Responsive tile sizing so 3..5 columns always fit comfortably on mobile (390px) and desktop without scrolling
+  // Responsive tile sizing so 3..7 columns fit comfortably on mobile (390px) and desktop without scrolling
   const maxDim = Math.max(puzzle.cols, puzzle.rows);
-  const cellSizePx = maxDim <= 3 ? 64 : maxDim === 4 ? 54 : 48;
-  const gapPx = maxDim <= 3 ? 14 : maxDim === 4 ? 12 : 10;
+  const cellSizePx =
+    maxDim <= 3 ? 64 : maxDim === 4 ? 54 : maxDim === 5 ? 48 : maxDim === 6 ? 44 : 40;
+  const gapPx = maxDim <= 3 ? 14 : maxDim === 4 ? 12 : maxDim === 5 ? 10 : maxDim === 6 ? 8 : 7;
 
   const gridWidth = puzzle.cols * cellSizePx + (puzzle.cols - 1) * gapPx;
   const gridHeight = puzzle.rows * cellSizePx + (puzzle.rows - 1) * gapPx;
@@ -164,8 +165,9 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
             const left = c * (cellSizePx + gapPx);
             const top = r * (cellSizePx + gapPx);
 
+            const tileRadiusClass = maxDim >= 7 ? 'rounded-xl' : 'rounded-2xl';
             let tileClasses =
-              'absolute flex flex-col items-center justify-center rounded-2xl font-num font-bold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ';
+              `absolute flex flex-col items-center justify-center ${tileRadiusClass} font-num font-bold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 `;
 
             if (cell.given) {
               if (isRelated) {
@@ -205,7 +207,20 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
             }
 
             const fontSizeClass =
-              rawVal.length >= 3 ? 'text-base sm:text-lg' : 'text-lg sm:text-xl';
+              maxDim >= 7
+                ? rawVal.length >= 3
+                  ? 'text-[11px] sm:text-xs'
+                  : 'text-sm sm:text-base'
+                : maxDim === 6
+                  ? rawVal.length >= 3
+                    ? 'text-xs sm:text-sm'
+                    : 'text-base sm:text-lg'
+                  : rawVal.length >= 3
+                    ? 'text-base sm:text-lg'
+                    : 'text-lg sm:text-xl';
+
+            const dotPositionClass = maxDim >= 7 ? 'bottom-0.5 right-1 h-1 w-1' : 'bottom-1 right-1.5 h-1.5 w-1.5';
+            const hintPositionClass = maxDim >= 7 ? 'top-0.5 left-1 h-1 w-1' : 'top-1 left-1.5 h-1.5 w-1.5';
 
             return (
               <button
@@ -234,7 +249,7 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
                 {cell.roleFlags.isRes && (
                   <span
                     aria-hidden="true"
-                    className={`absolute bottom-1 right-1.5 h-1.5 w-1.5 rounded-full ${
+                    className={`absolute ${dotPositionClass} rounded-full ${
                       cell.given
                         ? 'bg-slate-400/70 dark:bg-slate-500/70'
                         : isSelected
@@ -246,7 +261,7 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
                 {isHinted && !cell.given && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-1 left-1.5 h-1.5 w-1.5 rounded-full bg-amber-500"
+                    className={`absolute ${hintPositionClass} rounded-full bg-amber-500`}
                   />
                 )}
               </button>
