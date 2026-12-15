@@ -20,6 +20,9 @@ import { SudokuGrid } from './SudokuGrid';
 interface SudokuPlayViewProps {
   puzzle: SudokuPuzzle;
   inputs: Record<number, number>;
+  notes?: Record<number, number[]>;
+  notesMode?: boolean;
+  hintReason?: string | null;
   selectedCellIndex: number | null;
   hintedIndices: ReadonlySet<number>;
   elapsedSeconds: number;
@@ -32,6 +35,7 @@ interface SudokuPlayViewProps {
   onSelectCell: (index: number) => void;
   onDigit: (digit: string) => void;
   onBackspace: () => void;
+  onToggleNotesMode?: () => void;
   onClearCell?: () => void;
   onUseHint: () => void;
   onToggleInstantVerify: () => void;
@@ -53,6 +57,9 @@ interface SudokuPlayViewProps {
 export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
   puzzle,
   inputs,
+  notes,
+  notesMode = false,
+  hintReason = null,
   selectedCellIndex,
   hintedIndices,
   elapsedSeconds,
@@ -65,6 +72,7 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
   onSelectCell,
   onDigit,
   onBackspace,
+  onToggleNotesMode,
   onUseHint,
   onToggleInstantVerify,
   onPause,
@@ -231,12 +239,24 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
               <SudokuGrid
                 puzzle={puzzle}
                 inputs={inputs}
+                notes={notes}
                 selectedCellIndex={selectedCellIndex}
                 hintedIndices={hintedIndices}
                 progress={progress}
                 instantVerify={instantVerify}
                 onSelectCell={onSelectCell}
               />
+
+              {hintReason && (
+                <div
+                  data-testid="hint-explanation"
+                  role="status"
+                  className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/90 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/50 dark:text-amber-200"
+                >
+                  <Lightbulb className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                  <span className="truncate">{hintReason}</span>
+                </div>
+              )}
 
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-center sm:mt-3 sm:gap-2.5">
                 <div
@@ -293,7 +313,9 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
               disabled={!canEditSelected}
               maxDigit={puzzle.size}
               hideZero
-              completedDigits={completedDigits}
+              notesMode={notesMode}
+              onToggleNotesMode={onToggleNotesMode}
+              completedDigits={notesMode ? undefined : completedDigits}
               onDigit={onDigit}
               onBackspace={onBackspace}
               onRestart={onRestartPuzzle}
@@ -302,7 +324,7 @@ export const SudokuPlayView: React.FC<SudokuPlayViewProps> = ({
             />
 
             <p className="hidden text-center text-xs text-slate-400 dark:text-slate-500 lg:block">
-              اختصارات لوحة المفاتيح: الأرقام للإدخال · الأسهم للتنقل · H تلميح · P إيقاف
+              اختصارات لوحة المفاتيح: الأرقام للإدخال · الأسهم للتنقل · N ملاحظات · H تلميح · P إيقاف
             </p>
           </div>
         </div>

@@ -556,20 +556,21 @@ function searchBestMovesWithIterativeDeepening(
   const threats = analyzeBoardThreats(state, aiMark);
   let candidates = orderedMoves(state, undefined, threats, aiMark);
   const tt = new Map<string, TTEntry>();
-  const deadlineMs = Date.now() + budgetMs;
+  const isExactClassic3 = state.variant === 'classic3' && targetDepth >= 9;
+  const deadlineMs = isExactClassic3 ? Number.POSITIVE_INFINITY : Date.now() + budgetMs;
 
   let completedMoveScores: { move: number; score: number }[] = candidates.map((m) => ({
     move: m,
     score: 0,
   }));
 
-  const startDepth = state.variant === 'classic3' ? targetDepth : 2;
+  const startDepth = isExactClassic3 ? targetDepth : 2;
   for (let d = startDepth; d <= targetDepth; d++) {
     const ctx: SearchContext = {
       aiMark,
       tt,
       nodes: 0,
-      maxNodes: 28000,
+      maxNodes: isExactClassic3 ? 100000 : 28000,
       deadlineMs,
       aborted: false,
     };

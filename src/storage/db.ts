@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   savedPlayers: [],
   theme: 'system',
   soundEnabled: true,
+  hapticsEnabled: true,
   instantVerify: true,
 };
 
@@ -876,6 +877,10 @@ export async function loadSettings(): Promise<UserSettings> {
       savedPlayers,
       theme: validTheme,
       soundEnabled: typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : DEFAULT_SETTINGS.soundEnabled,
+      hapticsEnabled:
+        typeof raw.hapticsEnabled === 'boolean'
+          ? raw.hapticsEnabled
+          : DEFAULT_SETTINGS.hapticsEnabled,
       instantVerify: typeof raw.instantVerify === 'boolean' ? raw.instantVerify : DEFAULT_SETTINGS.instantVerify,
     };
   } catch {

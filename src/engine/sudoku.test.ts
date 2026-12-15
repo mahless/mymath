@@ -185,3 +185,24 @@ test('solveSudokuLogically calibrates human techniques and 9x9 puzzles maintain 
   }
 });
 
+test('no Sudoku difficulty spawns with an already-completed row, column, or box', () => {
+  for (const diff of DIFFICULTIES) {
+    for (let s = 0; s < 15; s++) {
+      const p = generateSudokuPuzzle({ difficulty: diff, seed: 3000 + s * 97 });
+      const rowG = new Array<number>(p.size).fill(0);
+      const colG = new Array<number>(p.size).fill(0);
+      const boxG = new Array<number>(p.size).fill(0);
+      for (const c of p.cells) {
+        if (c.given) {
+          rowG[c.row]++;
+          colG[c.col]++;
+          boxG[c.box]++;
+        }
+      }
+      assert.ok(rowG.every((v) => v < p.size), `${diff} seed ${s} had a pre-solved row: ${rowG}`);
+      assert.ok(colG.every((v) => v < p.size), `${diff} seed ${s} had a pre-solved col: ${colG}`);
+      assert.ok(boxG.every((v) => v < p.size), `${diff} seed ${s} had a pre-solved box: ${boxG}`);
+    }
+  }
+});
+

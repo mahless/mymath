@@ -24,10 +24,12 @@ import {
   getDailyWorkoutSudokuSeed,
   recordStageInDailyWorkout,
 } from './engine/dailyWorkout';
+import { computeDailyStreaks } from './engine/achievements';
 import {
   generateUniquePuzzle,
   getTodayDateString,
 } from './engine/generator';
+import { explainMathCrossHint, explainSudokuHint } from './engine/hints';
 import { isResultWin } from './engine/stats';
 import { DIFFICULTY_META, MAX_MISTAKES, calculatePuzzleScore } from './engine/scoring';
 import { evaluatePuzzleProgress } from './engine/solver';
@@ -80,6 +82,7 @@ import {
   deleteActiveSudokuGame,
   deleteActiveXOGame,
   exportFullBackup,
+  getAllDailyWorkoutSessions,
   getAllResults,
   getAllSeenRecords,
   getSeenContext,
@@ -104,6 +107,7 @@ import {
   saveDailyWorkoutSession,
   saveSettings,
 } from './storage/db';
+import { triggerHaptic } from './utils/haptics';
 import {
   playEquationSolvedSound,
   playErrorSound,
@@ -133,10 +137,14 @@ export default function App() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [hintsRemaining, setHintsRemaining] = useState(3);
   const [mistakes, setMistakes] = useState(0);
+  const [mathHintReason, setMathHintReason] = useState<string | null>(null);
 
   // Active Sudoku gameplay state
   const [sudokuPuzzle, setSudokuPuzzle] = useState<SudokuPuzzle | null>(null);
   const [sudokuInputs, setSudokuInputs] = useState<Record<number, number>>({});
+  const [sudokuNotes, setSudokuNotes] = useState<Record<number, number[]>>({});
+  const [sudokuNotesMode, setSudokuNotesMode] = useState(false);
+  const [sudokuHintReason, setSudokuHintReason] = useState<string | null>(null);
   const [sudokuHintedIndices, setSudokuHintedIndices] = useState<Set<number>>(new Set());
   const [sudokuSelectedCellIndex, setSudokuSelectedCellIndex] = useState<number | null>(null);
   const [sudokuElapsedSeconds, setSudokuElapsedSeconds] = useState(0);
@@ -198,6 +206,7 @@ export default function App() {
 
   const todayStr = useMemo(() => getTodayDateString(), []);
   const [dailyWorkoutSession, setDailyWorkoutSession] = useState<DailyWorkoutSession | null>(null);
+  const [dailyWorkoutsList, setDailyWorkoutsList] = useState<DailyWorkoutSession[]>([]);
   const [activeDailyWorkout, setActiveDailyWorkout] = useState<DailyWorkoutSession | null>(null);
   const [dailyWorkoutCompletedSession, setDailyWorkoutCompletedSession] =
     useState<DailyWorkoutSession | null>(null);
@@ -205,6 +214,19 @@ export default function App() {
   useEffect(() => {
     playerNameRef.current = settings.playerName;
   }, [settings.playerName]);
+
+  const hapticsEnabled = settings.hapticsEnabled ?? true;
+
+  const dailyStreakSummary = useMemo(
+    () =>
+      computeDailyStreaks({
+        results,
+        dailyWorkouts: dailyWorkoutsList,
+        todayDateStr: todayStr,
+        playerFilter: settings.playerName.trim() || 'all',
+      }),
+    [results, dailyWorkoutsList, todayStr, settings.playerName]
+  );
 
   const dailyBadgesCount = useMemo(() => {
     const activePlayer = settings.playerName.trim();
@@ -224,10 +246,38 @@ export default function App() {
 
   const prevCompletedEqsRef = useRef<Set<string>>(new Set());
   const prevErrorEqsRef = useRef<Set<string>>(new Set());
+  const prevMathIncorrectSetRef = useRef<Set<number>>(new Set());
   const prevSudokuCompletedRowsRef = useRef<Set<number>>(new Set());
   const prevSudokuCompletedColsRef = useRef<Set<number>>(new Set());
   const prevSudokuCompletedBoxesRef = useRef<Set<number>>(new Set());
   const prevCrosswordSolvedWordsRef = useRef<Set<string>>(new Set());
+  const mathHintTimerRef = useRef<number | null>(null);
+  const sudokuHintTimerRef = useRef<number | null>(null);
+
+  const showMathHintReason = useCallback((reasonAr: string) => {
+    setMathHintReason(reasonAr);
+    if (mathHintTimerRef.current !== null) window.clearTimeout(mathHintTimerRef.current);
+    mathHintTimerRef.current = window.setTimeout(() => {
+      setMathHintReason(null);
+      mathHintTimerRef.current = null;
+    }, 6500);
+  }, []);
+
+  const showSudokuHintReason = useCallback((reasonAr: string) => {
+    setSudokuHintReason(reasonAr);
+    if (sudokuHintTimerRef.current !== null) window.clearTimeout(sudokuHintTimerRef.current);
+    sudokuHintTimerRef.current = window.setTimeout(() => {
+      setSudokuHintReason(null);
+      sudokuHintTimerRef.current = null;
+    }, 6500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (mathHintTimerRef.current !== null) window.clearTimeout(mathHintTimerRef.current);
+      if (sudokuHintTimerRef.current !== null) window.clearTimeout(sudokuHintTimerRef.current);
+    };
+  }, []);
 
   const screenRef = useRef<ScreenMode>(screen);
   const statsOpenRef = useRef<boolean>(statsOpen);
@@ -406,16 +456,25 @@ export default function App() {
   const refreshLibraryData = useCallback(
     async (playerNameOverride?: string) => {
       const targetPlayer = playerNameOverride ?? playerNameRef.current;
-      const [active, activeSudoku, activeXO, activeCrossword, allRes, allSeen, workoutSession] =
-        await Promise.all([
-          loadActiveGame('current'),
-          loadActiveSudokuGame(),
-          loadActiveXOGame(),
-          loadActiveCrosswordGame(),
-          getAllResults(),
-          getAllSeenRecords(),
-          loadDailyWorkoutSession(todayStr, targetPlayer),
-        ]);
+      const [
+        active,
+        activeSudoku,
+        activeXO,
+        activeCrossword,
+        allRes,
+        allSeen,
+        workoutSession,
+        allWorkouts,
+      ] = await Promise.all([
+        loadActiveGame('current'),
+        loadActiveSudokuGame(),
+        loadActiveXOGame(),
+        loadActiveCrosswordGame(),
+        getAllResults(),
+        getAllSeenRecords(),
+        loadDailyWorkoutSession(todayStr, targetPlayer),
+        getAllDailyWorkoutSessions(),
+      ]);
       setSavedGame(active);
       setSavedSudoku(activeSudoku);
       setSavedXO(activeXO);
@@ -423,6 +482,7 @@ export default function App() {
       setResults(allRes);
       setSeenRecords(allSeen);
       setDailyWorkoutSession(workoutSession);
+      setDailyWorkoutsList(allWorkouts);
     },
     [todayStr]
   );
@@ -495,7 +555,8 @@ export default function App() {
   const showPlayerRequiredAlert = useCallback(() => {
     setPlayerAlertVisible(true);
     playErrorSound(settings.soundEnabled);
-  }, [settings.soundEnabled]);
+    triggerHaptic('error', hapticsEnabled);
+  }, [settings.soundEnabled, hapticsEnabled]);
 
   const ensurePlayerReady = useCallback(() => {
     if (settings.playerName.trim().length > 0) return true;
@@ -557,11 +618,13 @@ export default function App() {
 
       prevCompletedEqsRef.current = new Set();
       prevErrorEqsRef.current = new Set();
+      prevMathIncorrectSetRef.current = new Set();
 
       setPlayingMode('mathcross');
       setPuzzle(newPuzzle);
       setInputs({});
       setHintedIndices(new Set());
+      setMathHintReason(null);
       setSelectedCellIndex(firstCell);
       setElapsedSeconds(0);
       setHintsRemaining(initialHints);
@@ -614,6 +677,9 @@ export default function App() {
       setPlayingMode('sudoku');
       setSudokuPuzzle(newPuzzle);
       setSudokuInputs({});
+      setSudokuNotes({});
+      setSudokuNotesMode(false);
+      setSudokuHintReason(null);
       setSudokuHintedIndices(new Set());
       setSudokuSelectedCellIndex(firstCell);
       setSudokuElapsedSeconds(0);
@@ -627,6 +693,7 @@ export default function App() {
         id: 'current_sudoku',
         puzzle: newPuzzle,
         inputs: {},
+        notes: {},
         hintedIndices: [],
         elapsedSeconds: 0,
         mistakes: 0,
@@ -782,11 +849,13 @@ export default function App() {
         const firstCell = findFirstEmptyCell(newPuzzle, {});
         prevCompletedEqsRef.current = new Set();
         prevErrorEqsRef.current = new Set();
+        prevMathIncorrectSetRef.current = new Set();
 
         setPlayingMode('mathcross');
         setPuzzle(newPuzzle);
         setInputs({});
         setHintedIndices(new Set());
+        setMathHintReason(null);
         setSelectedCellIndex(firstCell);
         setElapsedSeconds(0);
         setHintsRemaining(initialHints);
@@ -811,6 +880,9 @@ export default function App() {
         setPlayingMode('sudoku');
         setSudokuPuzzle(newPuzzle);
         setSudokuInputs({});
+        setSudokuNotes({});
+        setSudokuNotesMode(false);
+        setSudokuHintReason(null);
         setSudokuHintedIndices(new Set());
         setSudokuSelectedCellIndex(firstCell);
         setSudokuElapsedSeconds(0);
@@ -964,6 +1036,7 @@ export default function App() {
       id: 'current_sudoku',
       puzzle: sudokuPuzzle,
       inputs: sudokuInputs,
+      notes: sudokuNotes,
       hintedIndices: Array.from(sudokuHintedIndices),
       elapsedSeconds: sudokuElapsedSeconds,
       mistakes: sudokuMistakes,
@@ -974,6 +1047,7 @@ export default function App() {
   }, [
     sudokuPuzzle,
     sudokuInputs,
+    sudokuNotes,
     sudokuHintedIndices,
     sudokuElapsedSeconds,
     sudokuMistakes,
@@ -1088,6 +1162,7 @@ export default function App() {
   const handleVictory = useCallback(
     async (solvedPuzzle: Puzzle, finalElapsed: number, finalMistakes: number, usedHints: number) => {
       playVictorySound(settings.soundEnabled);
+      triggerHaptic('victory', hapticsEnabled);
       const { score, accuracy } = calculatePuzzleScore({
         puzzle: solvedPuzzle,
         elapsedSeconds: finalElapsed,
@@ -1139,7 +1214,7 @@ export default function App() {
 
       await refreshLibraryData();
     },
-    [refreshLibraryData, settings.soundEnabled, settings.playerName, activeDailyWorkout]
+    [refreshLibraryData, settings.soundEnabled, hapticsEnabled, settings.playerName, activeDailyWorkout]
   );
 
   const handleSudokuVictory = useCallback(
@@ -1150,6 +1225,7 @@ export default function App() {
       usedHints: number
     ) => {
       playVictorySound(settings.soundEnabled);
+      triggerHaptic('victory', hapticsEnabled);
       const { score, accuracy } = calculateSudokuScore({
         puzzle: solvedPuzzle,
         elapsedSeconds: finalElapsed,
@@ -1201,7 +1277,7 @@ export default function App() {
 
       await refreshLibraryData();
     },
-    [refreshLibraryData, settings.soundEnabled, settings.playerName, activeDailyWorkout]
+    [refreshLibraryData, settings.soundEnabled, hapticsEnabled, settings.playerName, activeDailyWorkout]
   );
 
   // Track newly completed or errored equations when Math Crossword inputs change
@@ -1246,10 +1322,23 @@ export default function App() {
       return;
     }
 
+    let newlyIncorrectCell = false;
+    const nextIncorrectSet = new Set(progress.incorrectCellIndices);
+    if (settings.instantVerify) {
+      for (const idx of nextIncorrectSet) {
+        if (!prevMathIncorrectSetRef.current.has(idx)) {
+          newlyIncorrectCell = true;
+          break;
+        }
+      }
+    }
+    prevMathIncorrectSetRef.current = nextIncorrectSet;
+
     if (newlyErrored) {
       const nextMistakes = mistakes + 1;
       setMistakes(nextMistakes);
       playErrorSound(settings.soundEnabled);
+      triggerHaptic('error', hapticsEnabled);
 
       if (nextMistakes >= MAX_MISTAKES) {
         if (!activeDailyWorkout && !puzzle.isDaily) {
@@ -1277,8 +1366,11 @@ export default function App() {
         }
         setScreen('lost');
       }
+    } else if (newlyIncorrectCell) {
+      triggerHaptic('error', hapticsEnabled);
     } else if (newlySolved && settings.instantVerify) {
       playEquationSolvedSound(settings.soundEnabled);
+      triggerHaptic('success', hapticsEnabled);
     }
   }, [
     puzzle,
@@ -1290,6 +1382,7 @@ export default function App() {
     hintsRemaining,
     settings.instantVerify,
     settings.soundEnabled,
+    hapticsEnabled,
     settings.playerName,
     activeDailyWorkout,
     handleVictory,
@@ -1304,6 +1397,7 @@ export default function App() {
       usedHints: number
     ) => {
       playVictorySound(settings.soundEnabled);
+      triggerHaptic('victory', hapticsEnabled);
       const { score, accuracy } = calculateCrosswordScore({
         puzzle: solvedPuzzle,
         elapsedSeconds: finalElapsed,
@@ -1383,7 +1477,14 @@ export default function App() {
 
       await refreshLibraryData();
     },
-    [refreshLibraryData, settings.soundEnabled, settings.playerName, activeDailyWorkout, todayStr]
+    [
+      refreshLibraryData,
+      settings.soundEnabled,
+      hapticsEnabled,
+      settings.playerName,
+      activeDailyWorkout,
+      todayStr,
+    ]
   );
 
   // Track Arabic Crossword solved words audio feedback and victory
@@ -1413,6 +1514,7 @@ export default function App() {
 
     if (newlySolvedWord && settings.instantVerify) {
       playEquationSolvedSound(settings.soundEnabled);
+      triggerHaptic('success', hapticsEnabled);
     }
   }, [
     crosswordPuzzle,
@@ -1424,6 +1526,7 @@ export default function App() {
     crosswordHintsRemaining,
     settings.instantVerify,
     settings.soundEnabled,
+    hapticsEnabled,
     handleCrosswordVictory,
   ]);
 
@@ -1468,6 +1571,7 @@ export default function App() {
 
     if (newlyCompletedLine && settings.instantVerify) {
       playEquationSolvedSound(settings.soundEnabled);
+      triggerHaptic('success', hapticsEnabled);
     }
   }, [
     sudokuPuzzle,
@@ -1479,6 +1583,7 @@ export default function App() {
     sudokuHintsRemaining,
     settings.instantVerify,
     settings.soundEnabled,
+    hapticsEnabled,
     handleSudokuVictory,
   ]);
 
@@ -1494,10 +1599,11 @@ export default function App() {
       if (currentVal.length >= 4) return;
 
       playTapSound(settings.soundEnabled);
+      triggerHaptic('tap', hapticsEnabled);
       const nextVal = currentVal + digit;
       setInputs((prev) => ({ ...prev, [selectedCellIndex]: nextVal }));
     },
-    [puzzle, selectedCellIndex, screen, inputs, settings.soundEnabled]
+    [puzzle, selectedCellIndex, screen, inputs, settings.soundEnabled, hapticsEnabled]
   );
 
   const handleBackspace = useCallback(() => {
@@ -1509,11 +1615,12 @@ export default function App() {
     if (currentVal === '') return;
 
     playTapSound(settings.soundEnabled);
+    triggerHaptic('tap', hapticsEnabled);
     setInputs((prev) => ({
       ...prev,
       [selectedCellIndex]: currentVal.slice(0, -1),
     }));
-  }, [puzzle, selectedCellIndex, screen, inputs, settings.soundEnabled]);
+  }, [puzzle, selectedCellIndex, screen, inputs, settings.soundEnabled, hapticsEnabled]);
 
   const handleClearCell = useCallback(() => {
     if (!puzzle || selectedCellIndex === null || screen !== 'playing') return;
@@ -1521,43 +1628,48 @@ export default function App() {
     if (!cell || cell.given) return;
 
     playTapSound(settings.soundEnabled);
+    triggerHaptic('tap', hapticsEnabled);
     setInputs((prev) => {
       const next = { ...prev };
       delete next[selectedCellIndex];
       return next;
     });
-  }, [puzzle, selectedCellIndex, screen, settings.soundEnabled]);
+  }, [puzzle, selectedCellIndex, screen, settings.soundEnabled, hapticsEnabled]);
 
   const handleUseHint = useCallback(() => {
     if (!puzzle || screen !== 'playing' || hintsRemaining <= 0) return;
 
-    // Prefer selected editable cell if incorrect/empty; otherwise pick first empty/wrong editable cell
-    let targetIdx: number | null = null;
-    if (selectedCellIndex !== null) {
-      const sc = puzzle.cells[selectedCellIndex];
-      if (sc && !sc.given && inputs[sc.index] !== String(sc.solution)) {
-        targetIdx = sc.index;
-      }
-    }
-    if (targetIdx === null) {
-      const candidate = puzzle.cells.find(
-        (c) => !c.given && inputs[c.index] !== String(c.solution)
-      );
-      if (candidate) targetIdx = candidate.index;
-    }
-    if (targetIdx === null) return;
+    const hint = explainMathCrossHint(puzzle, inputs, selectedCellIndex);
+    if (!hint) return;
 
-    const targetCell = puzzle.cells[targetIdx];
+    const targetIdx = hint.cellIndex;
     playEquationSolvedSound(settings.soundEnabled);
+    triggerHaptic('success', hapticsEnabled);
 
     setInputs((prev) => ({
       ...prev,
-      [targetIdx!]: String(targetCell.solution),
+      [targetIdx]: String(hint.value),
     }));
-    setHintedIndices((prev) => new Set(prev).add(targetIdx!));
+    setHintedIndices((prev) => new Set(prev).add(targetIdx));
     setHintsRemaining((h) => Math.max(0, h - 1));
     setSelectedCellIndex(targetIdx);
-  }, [puzzle, screen, hintsRemaining, selectedCellIndex, inputs, settings.soundEnabled]);
+    showMathHintReason(hint.reasonAr);
+  }, [
+    puzzle,
+    screen,
+    hintsRemaining,
+    selectedCellIndex,
+    inputs,
+    settings.soundEnabled,
+    hapticsEnabled,
+    showMathHintReason,
+  ]);
+
+  const handleToggleSudokuNotesMode = useCallback(() => {
+    setSudokuNotesMode((prev) => !prev);
+    playTapSound(settings.soundEnabled);
+    triggerHaptic('tap', hapticsEnabled);
+  }, [settings.soundEnabled, hapticsEnabled]);
 
   const handleSudokuDigit = useCallback(
     (digit: string) => {
@@ -1574,14 +1686,77 @@ export default function App() {
 
       const num = Number(digit);
       if (!Number.isInteger(num) || num < 1 || num > sudokuPuzzle.size) return;
+
+      // Pencil / Notes mode: toggle candidate digit inside the empty cell
+      if (sudokuNotesMode) {
+        if (typeof sudokuInputs[cell.index] === 'number') {
+          // Clear an editable unconfirmed value if user wants to switch to notes on it
+          if (sudokuInputs[cell.index] === cell.solution) return;
+          setSudokuInputs((prev) => {
+            const next = { ...prev };
+            delete next[cell.index];
+            return next;
+          });
+        }
+        setSudokuNotes((prev) => {
+          const existing = prev[cell.index] ?? [];
+          const has = existing.includes(num);
+          const updated = has
+            ? existing.filter((n) => n !== num)
+            : [...existing, num].sort((a, b) => a - b);
+          const next = { ...prev };
+          if (updated.length === 0) {
+            delete next[cell.index];
+          } else {
+            next[cell.index] = updated;
+          }
+          return next;
+        });
+        playTapSound(settings.soundEnabled);
+        triggerHaptic('tap', hapticsEnabled);
+        return;
+      }
+
       if (sudokuInputs[cell.index] === num) return;
 
       setSudokuInputs((prev) => ({ ...prev, [cell.index]: num }));
+
+      // Clear notes in this cell and auto-prune matching digit from row/col/box peers
+      setSudokuNotes((prev) => {
+        let changed = false;
+        const next: Record<number, number[]> = { ...prev };
+        if (next[cell.index]) {
+          delete next[cell.index];
+          changed = true;
+        }
+        if (num === cell.solution) {
+          for (const peer of sudokuPuzzle.cells) {
+            if (
+              peer.row === cell.row ||
+              peer.col === cell.col ||
+              peer.box === cell.box
+            ) {
+              const peerNotes = next[peer.index];
+              if (peerNotes && peerNotes.includes(num)) {
+                const filtered = peerNotes.filter((n) => n !== num);
+                if (filtered.length === 0) {
+                  delete next[peer.index];
+                } else {
+                  next[peer.index] = filtered;
+                }
+                changed = true;
+              }
+            }
+          }
+        }
+        return changed ? next : prev;
+      });
 
       if (num !== cell.solution) {
         const nextMistakes = sudokuMistakes + 1;
         setSudokuMistakes(nextMistakes);
         playErrorSound(settings.soundEnabled);
+        triggerHaptic('error', hapticsEnabled);
         if (nextMistakes >= MAX_MISTAKES) {
           if (!activeDailyWorkout) {
             const totalAllowedHints = SUDOKU_DIFFICULTY_CONFIGS[sudokuPuzzle.difficulty].hintAllowance;
@@ -1611,6 +1786,7 @@ export default function App() {
         }
       } else {
         playTapSound(settings.soundEnabled);
+        triggerHaptic('tap', hapticsEnabled);
       }
     },
     [
@@ -1618,12 +1794,14 @@ export default function App() {
       sudokuSelectedCellIndex,
       screen,
       playingMode,
+      sudokuNotesMode,
       sudokuInputs,
       sudokuMistakes,
       sudokuHintsRemaining,
       sudokuElapsedSeconds,
       activeDailyWorkout,
       settings.soundEnabled,
+      hapticsEnabled,
       settings.playerName,
       refreshLibraryData,
     ]
@@ -1640,15 +1818,37 @@ export default function App() {
     }
     const cell = sudokuPuzzle.cells[sudokuSelectedCellIndex];
     if (!cell || cell.given) return;
-    if (typeof sudokuInputs[cell.index] !== 'number') return;
 
-    playTapSound(settings.soundEnabled);
-    setSudokuInputs((prev) => {
-      const next = { ...prev };
-      delete next[cell.index];
-      return next;
-    });
-  }, [sudokuPuzzle, sudokuSelectedCellIndex, screen, playingMode, sudokuInputs, settings.soundEnabled]);
+    if (typeof sudokuInputs[cell.index] === 'number') {
+      playTapSound(settings.soundEnabled);
+      triggerHaptic('tap', hapticsEnabled);
+      setSudokuInputs((prev) => {
+        const next = { ...prev };
+        delete next[cell.index];
+        return next;
+      });
+      return;
+    }
+
+    if (sudokuNotes[cell.index]?.length) {
+      playTapSound(settings.soundEnabled);
+      triggerHaptic('tap', hapticsEnabled);
+      setSudokuNotes((prev) => {
+        const next = { ...prev };
+        delete next[cell.index];
+        return next;
+      });
+    }
+  }, [
+    sudokuPuzzle,
+    sudokuSelectedCellIndex,
+    screen,
+    playingMode,
+    sudokuInputs,
+    sudokuNotes,
+    settings.soundEnabled,
+    hapticsEnabled,
+  ]);
 
   const handleSudokuUseHint = useCallback(() => {
     if (
@@ -1660,31 +1860,41 @@ export default function App() {
       return;
     }
 
-    let targetIdx: number | null = null;
-    if (sudokuSelectedCellIndex !== null) {
-      const sc = sudokuPuzzle.cells[sudokuSelectedCellIndex];
-      if (sc && !sc.given && sudokuInputs[sc.index] !== sc.solution) {
-        targetIdx = sc.index;
-      }
-    }
-    if (targetIdx === null) {
-      const candidate = sudokuPuzzle.cells.find(
-        (c) => !c.given && sudokuInputs[c.index] !== c.solution
-      );
-      if (candidate) targetIdx = candidate.index;
-    }
-    if (targetIdx === null) return;
+    const hint = explainSudokuHint(sudokuPuzzle, sudokuInputs, sudokuSelectedCellIndex);
+    if (!hint) return;
 
+    const targetIdx = hint.cellIndex;
     const targetCell = sudokuPuzzle.cells[targetIdx];
     playEquationSolvedSound(settings.soundEnabled);
+    triggerHaptic('success', hapticsEnabled);
 
     setSudokuInputs((prev) => ({
       ...prev,
-      [targetIdx!]: targetCell.solution,
+      [targetIdx]: hint.value,
     }));
-    setSudokuHintedIndices((prev) => new Set(prev).add(targetIdx!));
+    setSudokuNotes((prev) => {
+      const next: Record<number, number[]> = { ...prev };
+      delete next[targetIdx];
+      for (const peer of sudokuPuzzle.cells) {
+        if (
+          peer.row === targetCell.row ||
+          peer.col === targetCell.col ||
+          peer.box === targetCell.box
+        ) {
+          const peerNotes = next[peer.index];
+          if (peerNotes && peerNotes.includes(hint.value)) {
+            const filtered = peerNotes.filter((n) => n !== hint.value);
+            if (filtered.length === 0) delete next[peer.index];
+            else next[peer.index] = filtered;
+          }
+        }
+      }
+      return next;
+    });
+    setSudokuHintedIndices((prev) => new Set(prev).add(targetIdx));
     setSudokuHintsRemaining((h) => Math.max(0, h - 1));
     setSudokuSelectedCellIndex(targetIdx);
+    showSudokuHintReason(hint.reasonAr);
   }, [
     sudokuPuzzle,
     screen,
@@ -1693,6 +1903,8 @@ export default function App() {
     sudokuSelectedCellIndex,
     sudokuInputs,
     settings.soundEnabled,
+    hapticsEnabled,
+    showSudokuHintReason,
   ]);
 
   const getActiveCrosswordWord = useCallback(
@@ -1770,11 +1982,14 @@ export default function App() {
         setCrosswordMistakes((m) => m + 1);
         if (settings.instantVerify) {
           playErrorSound(settings.soundEnabled);
+          triggerHaptic('error', hapticsEnabled);
         } else {
           playTapSound(settings.soundEnabled);
+          triggerHaptic('tap', hapticsEnabled);
         }
       } else {
         playTapSound(settings.soundEnabled);
+        triggerHaptic('tap', hapticsEnabled);
       }
 
       // Advance cleanly along active word (wrapping to earlier empty cells in same word before stepping sequentially)
@@ -1806,6 +2021,7 @@ export default function App() {
       crosswordDirection,
       settings.instantVerify,
       settings.soundEnabled,
+      hapticsEnabled,
       getActiveCrosswordWord,
     ]
   );
@@ -1825,6 +2041,7 @@ export default function App() {
     const curVal = crosswordInputs[cell.index] ?? '';
     if (curVal !== '') {
       playTapSound(settings.soundEnabled);
+      triggerHaptic('tap', hapticsEnabled);
       setCrosswordInputs((prev) => {
         const next = { ...prev };
         delete next[cell.index];
@@ -1840,6 +2057,7 @@ export default function App() {
       if (pos > 0) {
         const prevIdx = word.cellIndices[pos - 1];
         playTapSound(settings.soundEnabled);
+        triggerHaptic('tap', hapticsEnabled);
         setCrosswordSelectedCellIndex(prevIdx);
         setCrosswordInputs((prev) => {
           const next = { ...prev };
@@ -1856,6 +2074,7 @@ export default function App() {
     crosswordInputs,
     crosswordDirection,
     settings.soundEnabled,
+    hapticsEnabled,
     getActiveCrosswordWord,
   ]);
 
@@ -1873,12 +2092,21 @@ export default function App() {
     if ((crosswordInputs[cell.index] ?? '') === '') return;
 
     playTapSound(settings.soundEnabled);
+    triggerHaptic('tap', hapticsEnabled);
     setCrosswordInputs((prev) => {
       const next = { ...prev };
       delete next[cell.index];
       return next;
     });
-  }, [crosswordPuzzle, crosswordSelectedCellIndex, screen, playingMode, crosswordInputs, settings.soundEnabled]);
+  }, [
+    crosswordPuzzle,
+    crosswordSelectedCellIndex,
+    screen,
+    playingMode,
+    crosswordInputs,
+    settings.soundEnabled,
+    hapticsEnabled,
+  ]);
 
   const handleCrosswordUseHint = useCallback(() => {
     if (
@@ -1918,6 +2146,7 @@ export default function App() {
     if (!targetCell.solution) return;
 
     playEquationSolvedSound(settings.soundEnabled);
+    triggerHaptic('success', hapticsEnabled);
     setCrosswordInputs((prev) => ({
       ...prev,
       [targetIdx!]: targetCell.solution!,
@@ -1934,6 +2163,7 @@ export default function App() {
     crosswordInputs,
     crosswordDirection,
     settings.soundEnabled,
+    hapticsEnabled,
     getActiveCrosswordWord,
   ]);
 
@@ -1944,6 +2174,7 @@ export default function App() {
 
       if (nextGame.winner === null) {
         playTapSound(settings.soundEnabled);
+        triggerHaptic('tap', hapticsEnabled);
         return;
       }
 
@@ -1957,10 +2188,13 @@ export default function App() {
 
       if (nextGame.winner === 'draw') {
         playEquationSolvedSound(settings.soundEnabled);
+        triggerHaptic('success', hapticsEnabled);
       } else if (xoConfig.mode === 'pvp' || nextGame.winner === xoConfig.playerMark) {
         playVictorySound(settings.soundEnabled);
+        triggerHaptic('victory', hapticsEnabled);
       } else {
         playErrorSound(settings.soundEnabled);
+        triggerHaptic('error', hapticsEnabled);
       }
 
       const seriesWinner = getSeriesWinner(nextScoreboard, xoConfig.seriesFormat);
@@ -2012,6 +2246,7 @@ export default function App() {
     },
     [
       settings.soundEnabled,
+      hapticsEnabled,
       settings.playerName,
       xoScoreboard,
       xoConfig,
@@ -2074,10 +2309,11 @@ export default function App() {
     const undone = undoLastXOMove(xoGame, steps);
     if (undone !== xoGame) {
       playTapSound(settings.soundEnabled);
+      triggerHaptic('tap', hapticsEnabled);
       setXOHintedCell(null);
       setXOGame(undone);
     }
-  }, [xoGame, xoAIThinking, screen, xoConfig.mode, settings.soundEnabled]);
+  }, [xoGame, xoAIThinking, screen, xoConfig.mode, settings.soundEnabled, hapticsEnabled]);
 
   const handleXOHint = useCallback(() => {
     if (!xoGame || xoGame.winner !== null || xoAIThinking || screen !== 'playing') return;
@@ -2085,10 +2321,11 @@ export default function App() {
     const best = getBestHintMove(xoGame);
     if (best !== null) {
       playEquationSolvedSound(settings.soundEnabled);
+      triggerHaptic('success', hapticsEnabled);
       setXOHintedCell(best);
       setXOHintsUsed((h) => h + 1);
     }
-  }, [xoGame, xoAIThinking, screen, xoConfig, settings.soundEnabled]);
+  }, [xoGame, xoAIThinking, screen, xoConfig, settings.soundEnabled, hapticsEnabled]);
 
   const handleXONextRound = useCallback(() => {
     const nextRound = xoScoreboard.roundNumber + 1;
@@ -2099,7 +2336,8 @@ export default function App() {
     setXOGame(createInitialXOBoard(xoConfig.variant, nextStarter));
     setXOScoreboard((prev) => ({ ...prev, roundNumber: prev.roundNumber + 1 }));
     playTapSound(settings.soundEnabled);
-  }, [xoConfig.variant, xoScoreboard.roundNumber, settings.soundEnabled]);
+    triggerHaptic('tap', hapticsEnabled);
+  }, [xoConfig.variant, xoScoreboard.roundNumber, settings.soundEnabled, hapticsEnabled]);
 
   const handleXORestartRound = useCallback(() => {
     const starter: 'X' | 'O' = xoScoreboard.roundNumber % 2 === 1 ? 'X' : 'O';
@@ -2109,7 +2347,8 @@ export default function App() {
     setXOGame(createInitialXOBoard(xoConfig.variant, starter));
     setScreen('playing');
     playTapSound(settings.soundEnabled);
-  }, [xoConfig.variant, xoScoreboard.roundNumber, settings.soundEnabled]);
+    triggerHaptic('tap', hapticsEnabled);
+  }, [xoConfig.variant, xoScoreboard.roundNumber, settings.soundEnabled, hapticsEnabled]);
 
   // Keyboard support (Desktop: digits, backspace, arrow navigation, Enter/Space on title, Escape/P pause)
   useEffect(() => {
@@ -2275,6 +2514,9 @@ export default function App() {
         if (e.key >= '1' && e.key <= String(sudokuPuzzle.size)) {
           e.preventDefault();
           handleSudokuDigit(e.key);
+        } else if (e.key.toLowerCase() === 'n') {
+          e.preventDefault();
+          handleToggleSudokuNotesMode();
         } else if (e.key === 'Backspace' || e.key === 'Delete') {
           e.preventDefault();
           handleSudokuBackspace();
@@ -2383,6 +2625,7 @@ export default function App() {
     handleSudokuDigit,
     handleSudokuBackspace,
     handleSudokuUseHint,
+    handleToggleSudokuNotesMode,
     handleCrosswordChar,
     handleCrosswordBackspace,
     handleCrosswordClearCell,
@@ -2412,6 +2655,16 @@ export default function App() {
     const nextSettings = { ...settings, soundEnabled: !settings.soundEnabled };
     setSettings(nextSettings);
     void saveSettings(nextSettings);
+  };
+
+  const handleToggleHaptics = () => {
+    const nextHaptics = !(settings.hapticsEnabled ?? true);
+    const nextSettings = { ...settings, hapticsEnabled: nextHaptics };
+    setSettings(nextSettings);
+    void saveSettings(nextSettings);
+    if (nextHaptics) {
+      triggerHaptic('tap', true);
+    }
   };
 
   const handleToggleInstantVerify = () => {
@@ -2474,10 +2727,12 @@ export default function App() {
     setDailyWorkoutCompletedSession(null);
     prevCompletedEqsRef.current = new Set();
     prevErrorEqsRef.current = new Set();
+    prevMathIncorrectSetRef.current = new Set();
     setPlayingMode('mathcross');
     setPuzzle(savedGame.puzzle);
     setInputs(savedGame.inputs);
     setHintedIndices(new Set(savedGame.hintedIndices));
+    setMathHintReason(null);
     setElapsedSeconds(savedGame.elapsedSeconds);
     setMistakes(savedGame.mistakes);
     setHintsRemaining(savedGame.hintsRemaining);
@@ -2498,9 +2753,13 @@ export default function App() {
     setDailyWorkoutCompletedSession(null);
     prevSudokuCompletedRowsRef.current = new Set();
     prevSudokuCompletedColsRef.current = new Set();
+    prevSudokuCompletedBoxesRef.current = new Set();
     setPlayingMode('sudoku');
     setSudokuPuzzle(savedSudoku.puzzle);
     setSudokuInputs(savedSudoku.inputs);
+    setSudokuNotes(savedSudoku.notes ?? {});
+    setSudokuNotesMode(false);
+    setSudokuHintReason(null);
     setSudokuHintedIndices(new Set(savedSudoku.hintedIndices));
     setSudokuElapsedSeconds(savedSudoku.elapsedSeconds);
     setSudokuMistakes(savedSudoku.mistakes);
@@ -2545,8 +2804,10 @@ export default function App() {
     if (!puzzle) return;
     prevCompletedEqsRef.current = new Set();
     prevErrorEqsRef.current = new Set();
+    prevMathIncorrectSetRef.current = new Set();
     setInputs({});
     setHintedIndices(new Set());
+    setMathHintReason(null);
     setElapsedSeconds(0);
     setMistakes(0);
     setHintsRemaining(DIFFICULTY_META[puzzle.difficulty].hintAllowance);
@@ -2560,6 +2821,9 @@ export default function App() {
     prevSudokuCompletedColsRef.current = new Set();
     prevSudokuCompletedBoxesRef.current = new Set();
     setSudokuInputs({});
+    setSudokuNotes({});
+    setSudokuNotesMode(false);
+    setSudokuHintReason(null);
     setSudokuHintedIndices(new Set());
     setSudokuElapsedSeconds(0);
     setSudokuMistakes(0);
@@ -2701,6 +2965,7 @@ export default function App() {
             dateStr: todayStr,
             session: dailyWorkoutSession,
             badgesCount: dailyBadgesCount,
+            currentStreak: dailyStreakSummary.currentStreak,
           }}
           onStartDailyWorkout={handleStartDailyWorkout}
           onOpenStats={() => {
@@ -2715,6 +2980,8 @@ export default function App() {
           onCycleTheme={handleCycleTheme}
           soundEnabled={settings.soundEnabled}
           onToggleSound={handleToggleSound}
+          hapticsEnabled={hapticsEnabled}
+          onToggleHaptics={handleToggleHaptics}
           playerName={settings.playerName}
           savedPlayers={settings.savedPlayers ?? []}
           onSaveNewPlayer={handleSaveNewPlayer}
@@ -2813,6 +3080,9 @@ export default function App() {
         <SudokuPlayView
           puzzle={sudokuPuzzle}
           inputs={sudokuInputs}
+          notes={sudokuNotes}
+          notesMode={sudokuNotesMode}
+          hintReason={sudokuHintReason}
           selectedCellIndex={sudokuSelectedCellIndex}
           hintedIndices={sudokuHintedIndices}
           elapsedSeconds={sudokuElapsedSeconds}
@@ -2825,6 +3095,7 @@ export default function App() {
           onSelectCell={(idx) => setSudokuSelectedCellIndex(idx)}
           onDigit={handleSudokuDigit}
           onBackspace={handleSudokuBackspace}
+          onToggleNotesMode={handleToggleSudokuNotesMode}
           onClearCell={handleSudokuBackspace}
           onUseHint={handleSudokuUseHint}
           onToggleInstantVerify={handleToggleInstantVerify}
@@ -2865,6 +3136,7 @@ export default function App() {
         <GamePlayView
           puzzle={puzzle!}
           inputs={inputs}
+          hintReason={mathHintReason}
           selectedCellIndex={selectedCellIndex}
           hintedIndices={hintedIndices}
           elapsedSeconds={elapsedSeconds}
@@ -2928,6 +3200,7 @@ export default function App() {
         onImportBackup={handleImportBackup}
         results={results}
         seenRecords={seenRecords}
+        dailyWorkouts={dailyWorkoutsList}
         currentPlayerName={settings.playerName}
       />
 

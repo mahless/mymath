@@ -1,10 +1,34 @@
-import { Award, Check, ChevronDown, Download, RefreshCw, Trash2, Upload, User, X } from 'lucide-react';
+import {
+  Award,
+  BookOpen,
+  Check,
+  ChevronDown,
+  Crown,
+  Download,
+  Flame,
+  Grid3x3,
+  Medal,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Trophy,
+  Upload,
+  User,
+  X,
+} from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type AchievementIconKey,
+  computeDailyStreaks,
+  evaluateAchievements,
+} from '../engine/achievements';
 import {
   type MindGamesBackupV1,
   parseAndValidateBackup,
   serializeBackup,
 } from '../engine/backup';
+import { getTodayDateString } from '../engine/generator';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
 import {
   computeDifficultyPersonalBests,
@@ -25,7 +49,7 @@ import {
   triggerJsonBlobDownload,
   writeJsonToLinkedHandle,
 } from '../utils/localBackupFile';
-import type { CompletedGameResult, GameMode, SeenPuzzleRecord } from '../engine/types';
+import type { CompletedGameResult, DailyWorkoutSession, GameMode, SeenPuzzleRecord } from '../engine/types';
 
 interface StatsModalProps {
   open: boolean;
@@ -37,6 +61,7 @@ interface StatsModalProps {
   ) => Promise<{ importedResults: number; importedSeen: number; importedWorkouts: number }>;
   results: CompletedGameResult[];
   seenRecords: SeenPuzzleRecord[];
+  dailyWorkouts?: DailyWorkoutSession[];
   currentPlayerName?: string;
 }
 
@@ -63,6 +88,30 @@ function getResultMode(res: CompletedGameResult): GameMode {
   return 'mathcross';
 }
 
+function renderBadgeIcon(iconKey: AchievementIconKey, unlocked: boolean) {
+  const cls = `h-4 w-4 shrink-0 ${
+    unlocked ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+  }`;
+  switch (iconKey) {
+    case 'trophy':
+      return <Trophy className={cls} aria-hidden="true" />;
+    case 'shield':
+      return <ShieldCheck className={cls} aria-hidden="true" />;
+    case 'grid':
+      return <Grid3x3 className={cls} aria-hidden="true" />;
+    case 'crown':
+      return <Crown className={cls} aria-hidden="true" />;
+    case 'book':
+      return <BookOpen className={cls} aria-hidden="true" />;
+    case 'stars':
+      return <Sparkles className={cls} aria-hidden="true" />;
+    case 'flame':
+      return <Flame className={cls} aria-hidden="true" />;
+    case 'medal':
+      return <Medal className={cls} aria-hidden="true" />;
+  }
+}
+
 export const StatsModal: React.FC<StatsModalProps> = ({
   open,
   onClose,
@@ -71,6 +120,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   onImportBackup,
   results,
   seenRecords,
+  dailyWorkouts = [],
   currentPlayerName = '',
 }) => {
   const [visibleCount, setVisibleCount] = useState(5);
@@ -140,6 +190,30 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   const difficultyBests = useMemo(
     () => computeDifficultyPersonalBests(filteredResults),
     [filteredResults]
+  );
+
+  const playerAllResults = useMemo(
+    () =>
+      playerFilter === 'all'
+        ? results
+        : results.filter((r) => (r.playerName?.trim() || '') === playerFilter),
+    [results, playerFilter]
+  );
+
+  const streaks = useMemo(
+    () =>
+      computeDailyStreaks({
+        results,
+        dailyWorkouts,
+        todayDateStr: getTodayDateString(),
+        playerFilter,
+      }),
+    [results, dailyWorkouts, playerFilter]
+  );
+
+  const achievements = useMemo(
+    () => evaluateAchievements({ results: playerAllResults, streaks }),
+    [playerAllResults, streaks]
   );
 
   const flashUpdatedFeedback = () => {
@@ -414,6 +488,58 @@ export const StatsModal: React.FC<StatsModalProps> = ({
               >
                 {summary.dailyBadgesCount}
               </p>
+            </div>
+          </div>
+
+          {/* Daily Streak & Achievements */}
+          <div data-testid="stats-achievements-section" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                السلسلة والأوسمة
+              </h3>
+              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600 dark:text-slate-300 font-num">
+                <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                  <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>الحالية: {streaks.currentStreak}</span>
+                </span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                <span>أطول سلسلة: {streaks.longestStreak}</span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                <span>
+                  {achievements.unlockedCount}/{achievements.badges.length} أوسمة
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {achievements.badges.map((badge) => (
+                <div
+                  key={badge.id}
+                  data-testid={`achievement-badge-${badge.id}`}
+                  data-unlocked={badge.unlocked ? 'true' : 'false'}
+                  className={`flex flex-col gap-1 rounded-2xl border p-3 transition ${
+                    badge.unlocked
+                      ? 'border-amber-200/90 bg-amber-50/75 dark:border-amber-700/50 dark:bg-amber-950/35'
+                      : 'border-slate-200/70 bg-slate-50/60 opacity-65 dark:border-slate-800 dark:bg-slate-800/35'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    {renderBadgeIcon(badge.iconKey, badge.unlocked)}
+                    <span
+                      className={`text-xs font-bold leading-tight ${
+                        badge.unlocked
+                          ? 'text-slate-900 dark:text-slate-100'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {badge.titleAr}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                    {badge.descriptionAr}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
 

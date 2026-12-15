@@ -1,10 +1,12 @@
-import { Delete, RotateCcw, Sparkles } from 'lucide-react';
+import { Delete, Pencil, RotateCcw, Sparkles } from 'lucide-react';
 import React from 'react';
 
 interface NumberPadProps {
   disabled: boolean;
   maxDigit?: number;
   hideZero?: boolean;
+  notesMode?: boolean;
+  onToggleNotesMode?: () => void;
   completedDigits?: ReadonlySet<string>;
   onDigit: (digit: string) => void;
   onBackspace: () => void;
@@ -17,6 +19,8 @@ export const NumberPad: React.FC<NumberPadProps> = ({
   disabled,
   maxDigit = 9,
   hideZero = false,
+  notesMode = false,
+  onToggleNotesMode,
   completedDigits,
   onDigit,
   onBackspace,
@@ -25,14 +29,19 @@ export const NumberPad: React.FC<NumberPadProps> = ({
   onNextPuzzle,
 }) => {
   const digits = Array.from({ length: maxDigit }, (_, i) => String(i + 1));
-  const colsClass =
-    maxDigit <= 4
+  const backspaceInGrid = Boolean(onToggleNotesMode);
+
+  const colsClass = backspaceInGrid
+    ? maxDigit <= 4
+      ? 'grid-cols-5'
+      : maxDigit <= 6
+        ? 'grid-cols-4'
+        : 'grid-cols-5'
+    : maxDigit <= 4
       ? 'grid-cols-4'
       : maxDigit <= 6
         ? 'grid-cols-3'
-        : hideZero
-          ? 'grid-cols-5'
-          : 'grid-cols-5';
+        : 'grid-cols-5';
 
   return (
     <div
@@ -54,13 +63,16 @@ export const NumberPad: React.FC<NumberPadProps> = ({
               className={`flex min-h-[44px] items-center justify-center rounded-xl border font-num text-lg font-bold transition active:scale-95 disabled:opacity-40 sm:min-h-[48px] sm:text-xl ${
                 isCompleted
                   ? 'border-emerald-200/80 bg-emerald-50/70 text-emerald-700/75 opacity-60 hover:opacity-90 dark:border-emerald-800/50 dark:bg-emerald-950/40 dark:text-emerald-300/75'
-                  : 'border-slate-200 bg-slate-50 text-slate-900 hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700'
+                  : notesMode
+                    ? 'border-dashed border-emerald-400 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100/70 dark:border-emerald-500/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70'
+                    : 'border-slate-200 bg-slate-50 text-slate-900 hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700'
               }`}
             >
               {d}
             </button>
           );
         })}
+
         {!hideZero && (
           <button
             type="button"
@@ -72,6 +84,20 @@ export const NumberPad: React.FC<NumberPadProps> = ({
             0
           </button>
         )}
+
+        {backspaceInGrid && (
+          <button
+            type="button"
+            disabled={disabled}
+            data-testid="numpad-backspace"
+            onClick={onBackspace}
+            aria-label="حذف"
+            title="حذف"
+            className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100/85 text-slate-700 transition hover:bg-slate-200/75 active:scale-95 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800/85 dark:text-slate-200 dark:hover:bg-slate-700 sm:min-h-[48px]"
+          >
+            <Delete className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <div
@@ -79,17 +105,34 @@ export const NumberPad: React.FC<NumberPadProps> = ({
         data-testid="numpad-action-row"
         className="mt-1.5 flex items-center gap-1.5 sm:mt-2 sm:gap-2"
       >
-        <button
-          type="button"
-          disabled={disabled}
-          data-testid="numpad-backspace"
-          onClick={onBackspace}
-          aria-label="تراجع"
-          title="تراجع"
-          className="flex min-h-[42px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-100/80 px-3.5 text-slate-700 transition hover:bg-slate-200/70 active:scale-[0.98] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700 sm:min-h-[44px] sm:px-4"
-        >
-          <Delete className="h-4 w-4 shrink-0 sm:h-[18px] sm:w-[18px]" aria-hidden="true" />
-        </button>
+        {onToggleNotesMode ? (
+          <button
+            type="button"
+            data-testid="sudoku-notes-toggle"
+            aria-pressed={notesMode}
+            onClick={onToggleNotesMode}
+            className={`flex min-h-[42px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition active:scale-[0.98] sm:min-h-[44px] sm:px-3 ${
+              notesMode
+                ? 'border-emerald-500 bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 dark:border-emerald-400 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>ملاحظة</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={disabled}
+            data-testid="numpad-backspace"
+            onClick={onBackspace}
+            aria-label="تراجع"
+            title="تراجع"
+            className="flex min-h-[42px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-100/80 px-3.5 text-slate-700 transition hover:bg-slate-200/70 active:scale-[0.98] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700 sm:min-h-[44px] sm:px-4"
+          >
+            <Delete className="h-4 w-4 shrink-0 sm:h-[18px] sm:w-[18px]" aria-hidden="true" />
+          </button>
+        )}
 
         <button
           type="button"

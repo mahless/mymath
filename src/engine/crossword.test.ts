@@ -40,7 +40,7 @@ test('crossword lexicon is large, unique, properly scoped, and free of self-leak
       );
     }
 
-    assert.ok(entry.clues.length >= 1, `Missing clues for ${entry.word}`);
+    assert.ok(entry.clues.length >= 2, `Expected >= 2 clues for ${entry.word}, got ${entry.clues.length}`);
     for (const clue of entry.clues) {
       assert.ok(clue.text.length >= 8, `Clue too short for ${entry.word}: ${clue.text}`);
       assert.ok(
@@ -342,9 +342,9 @@ test('resolves unified Arabic letters automatically to exact cell solution forms
 
 test('crossword generator rotates structural patterns, avoids recent words, and achieves rich category diversity', () => {
   const stats = getLexiconStats();
-  assert.ok(stats.total >= 700, `Expected >= 700 lexicon words, got ${stats.total}`);
-  assert.ok((stats.byLength[6] ?? 0) >= 100, 'Expected >= 100 six-letter words');
-  assert.ok((stats.byLength[7] ?? 0) >= 60, 'Expected >= 60 seven-letter words');
+  assert.ok(stats.total >= 800, `Expected >= 800 lexicon words, got ${stats.total}`);
+  assert.ok((stats.byLength[6] ?? 0) >= 150, `Expected >= 150 six-letter words, got ${stats.byLength[6]}`);
+  assert.ok((stats.byLength[7] ?? 0) >= 100, `Expected >= 100 seven-letter words, got ${stats.byLength[7]}`);
 
   for (const diff of DIFFICULTIES) {
     const seenFingerprints = new Set<string>();

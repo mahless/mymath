@@ -5,6 +5,7 @@ import {
   Calculator,
   Calendar,
   Check,
+  Flame,
   Grid3x3,
   Hash,
   Play,
@@ -75,6 +76,7 @@ interface TitleScreenProps {
     dateStr: string;
     session: DailyWorkoutSession | null;
     badgesCount: number;
+    currentStreak?: number;
   };
   onStartDailyWorkout: () => void;
   onOpenStats: () => void;
@@ -86,6 +88,8 @@ interface TitleScreenProps {
   onCycleTheme: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  hapticsEnabled: boolean;
+  onToggleHaptics: () => void;
   playerName: string;
   savedPlayers: string[];
   onSaveNewPlayer: (name: string) => void;
@@ -142,6 +146,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onCycleTheme,
   soundEnabled,
   onToggleSound,
+  hapticsEnabled,
+  onToggleHaptics,
   playerName,
   savedPlayers,
   onSaveNewPlayer,
@@ -332,6 +338,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                               ? `${dailyWorkoutMeta.badgesCount} شارات`
                               : `${dailyWorkoutMeta.badgesCount} شارة`}
                       </span>
+                    </span>
+                  </>
+                )}
+                {(dailyWorkoutMeta.currentStreak ?? 0) >= 2 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      data-testid="daily-streak-count"
+                      className="inline-flex items-center gap-1 font-num text-orange-700 dark:text-orange-300"
+                    >
+                      <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>سلسلة {dailyWorkoutMeta.currentStreak} أيام</span>
                     </span>
                   </>
                 )}
@@ -1309,6 +1327,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         }}
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}
+        hapticsEnabled={hapticsEnabled}
+        onToggleHaptics={onToggleHaptics}
         themeMode={themeMode}
         onCycleTheme={onCycleTheme}
       />

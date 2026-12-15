@@ -105,11 +105,42 @@
   will-change: transform;
 }
 
+@keyframes xo-place {
+  0% { opacity: 0; transform: scale(0.72); }
+  70% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.animate-xo-place {
+  animation: xo-place 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes xo-vanish {
+  0% { opacity: 0.5; transform: scale(0.95); }
+  100% { opacity: 0; transform: scale(0.55); }
+}
+
+.animate-xo-vanish {
+  animation: xo-vanish 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes xo-expiring-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.56; }
+}
+
+.animate-xo-expiring {
+  animation: xo-expiring-pulse 1.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-shake,
   .animate-cell-pop,
   .animate-victory-check,
-  .animate-daily-orbit {
+  .animate-daily-orbit,
+  .animate-xo-place,
+  .animate-xo-vanish,
+  .animate-xo-expiring {
     animation: none;
   }
 }

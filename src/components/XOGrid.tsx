@@ -67,6 +67,9 @@ export const XOGrid: React.FC<XOGridProps> = ({
     () => new Set(game.winningLine ?? []),
     [game.winningLine]
   );
+  const lastMoveEntry = game.moveHistory[game.moveHistory.length - 1] ?? null;
+  const justRemovedIndex = lastMoveEntry?.removedIndex ?? null;
+  const justRemovedMark = lastMoveEntry?.mark ?? null;
 
   const containerMaxWidth =
     game.size === 3 ? 'max-w-[310px] sm:max-w-[360px]' : 'max-w-[340px] sm:max-w-[400px]';
@@ -104,14 +107,14 @@ export const XOGrid: React.FC<XOGridProps> = ({
               'bg-emerald-50/95 text-emerald-700 border-2 border-emerald-400 shadow-md shadow-emerald-500/15 scale-[1.03] z-10 dark:bg-emerald-950/75 dark:text-emerald-300 dark:border-emerald-500 ';
           } else if (isExpiring) {
             tileClasses +=
-              'bg-amber-50/90 text-amber-700/80 border-2 border-dashed border-amber-500 opacity-80 dark:bg-amber-950/50 dark:text-amber-300/80 dark:border-amber-400 ';
+              'animate-xo-expiring bg-amber-50/90 text-amber-700/80 border-2 border-dashed border-amber-500 dark:bg-amber-950/50 dark:text-amber-300/80 dark:border-amber-400 ';
           } else if (cell === 'X') {
             tileClasses += `bg-indigo-50/85 text-indigo-600 border border-indigo-200/90 dark:bg-indigo-950/55 dark:text-indigo-300 dark:border-indigo-700/75 ${
-              isLastMove ? 'ring-2 ring-indigo-500/30 dark:ring-indigo-400/35 ' : ''
+              isLastMove ? 'ring-2 ring-indigo-500/40 shadow-xs dark:ring-indigo-400/45 ' : ''
             }`;
           } else if (cell === 'O') {
             tileClasses += `bg-rose-50/85 text-rose-600 border border-rose-200/90 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-700/75 ${
-              isLastMove ? 'ring-2 ring-rose-500/30 dark:ring-rose-400/35 ' : ''
+              isLastMove ? 'ring-2 ring-rose-500/40 shadow-xs dark:ring-rose-400/45 ' : ''
             }`;
           } else if (isHinted) {
             tileClasses +=
@@ -143,6 +146,7 @@ export const XOGrid: React.FC<XOGridProps> = ({
               data-mark={cell ?? ''}
               data-winning={isWinning ? 'true' : 'false'}
               data-expiring={isExpiring ? 'true' : 'false'}
+              data-last-move={isLastMove ? 'true' : 'false'}
               data-hinted={isHinted ? 'true' : 'false'}
               data-selected={isSelected ? 'true' : 'false'}
               onClick={() => canClick && onSelectCell(idx)}
@@ -150,7 +154,24 @@ export const XOGrid: React.FC<XOGridProps> = ({
               className={tileClasses}
             >
               {cell ? (
-                <MarkIcon mark={cell} size={game.size} />
+                <span
+                  key={isLastMove ? `place-${game.moveHistory.length}` : 'static'}
+                  className={isLastMove ? 'animate-xo-place inline-flex' : 'inline-flex'}
+                >
+                  <MarkIcon mark={cell} size={game.size} />
+                </span>
+              ) : justRemovedIndex === idx && justRemovedMark ? (
+                <span
+                  key={`vanish-${game.moveHistory.length}`}
+                  aria-hidden="true"
+                  className={`animate-xo-vanish pointer-events-none absolute inset-0 flex items-center justify-center ${
+                    justRemovedMark === 'X'
+                      ? 'text-indigo-400 dark:text-indigo-400'
+                      : 'text-rose-400 dark:text-rose-400'
+                  }`}
+                >
+                  <MarkIcon mark={justRemovedMark} size={game.size} faded />
+                </span>
               ) : canClick ? (
                 <span
                   className={`pointer-events-none opacity-0 transition-opacity duration-150 group-hover:opacity-100 ${
@@ -163,10 +184,21 @@ export const XOGrid: React.FC<XOGridProps> = ({
                 </span>
               ) : null}
 
+              {isLastMove && cell && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-1.5 left-1.5 h-1.5 w-1.5 rounded-full ${
+                    cell === 'X'
+                      ? 'bg-indigo-500 dark:bg-indigo-300'
+                      : 'bg-rose-500 dark:bg-rose-300'
+                  }`}
+                />
+              )}
+
               {isExpiring && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-500"
+                  className="animate-xo-expiring absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-500"
                 />
               )}
             </button>

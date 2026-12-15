@@ -4,6 +4,7 @@ import type { SudokuProgressCheck, SudokuPuzzle } from '../engine/types';
 interface SudokuGridProps {
   puzzle: SudokuPuzzle;
   inputs: Record<number, number>;
+  notes?: Record<number, number[]>;
   selectedCellIndex: number | null;
   hintedIndices: ReadonlySet<number>;
   progress: SudokuProgressCheck;
@@ -14,6 +15,7 @@ interface SudokuGridProps {
 export const SudokuGrid: React.FC<SudokuGridProps> = ({
   puzzle,
   inputs,
+  notes,
   selectedCellIndex,
   hintedIndices,
   progress,
@@ -160,6 +162,9 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
                 tileClasses += 'ring-1 ring-amber-400/80 ';
               }
 
+              const cellNotes = !hasValue && !cell.given ? notes?.[cell.index] ?? [] : [];
+              const noteSet = cellNotes.length > 0 ? new Set(cellNotes) : null;
+
               return (
                 <button
                   key={cell.index}
@@ -169,6 +174,7 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
                   data-col={cell.col}
                   data-given={cell.given ? 'true' : 'false'}
                   data-selected={isSelected ? 'true' : 'false'}
+                  data-has-notes={noteSet ? 'true' : 'false'}
                   data-row-complete={progress.completedRows.has(cell.row) ? 'true' : 'false'}
                   data-col-complete={progress.completedCols.has(cell.col) ? 'true' : 'false'}
                   data-box-complete={isBoxComplete ? 'true' : 'false'}
@@ -178,11 +184,45 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
                       ? `، رقم ثابت ${rawVal}`
                       : hasValue
                         ? `، الإدخال ${rawVal}`
-                        : '، فارغة'
+                        : noteSet
+                          ? `، ملاحظات: ${cellNotes.join('، ')}`
+                          : '، فارغة'
                   }`}
                   className={tileClasses}
                 >
-                  <span className="leading-none">{hasValue ? rawVal : ''}</span>
+                  {hasValue ? (
+                    <span className="leading-none">{rawVal}</span>
+                  ) : noteSet ? (
+                    <span
+                      aria-hidden="true"
+                      className={`grid h-full w-full items-center justify-items-center p-0.5 font-num font-semibold leading-none ${
+                        size === 4
+                          ? 'grid-cols-2 text-[10px] sm:text-xs'
+                          : 'grid-cols-3 text-[8px] sm:text-[10px]'
+                      }`}
+                    >
+                      {Array.from({ length: size }, (_, i) => i + 1).map((d) => {
+                        const activeNote = noteSet.has(d);
+                        const matchesSelected = activeNote && selectedVal === d;
+                        return (
+                          <span
+                            key={d}
+                            className={
+                              activeNote
+                                ? matchesSelected
+                                  ? 'font-extrabold text-indigo-700 dark:text-indigo-300'
+                                  : 'text-slate-500 dark:text-slate-400'
+                                : 'opacity-0'
+                            }
+                          >
+                            {d}
+                          </span>
+                        );
+                      })}
+                    </span>
+                  ) : (
+                    <span className="leading-none" />
+                  )}
                   {isHinted && !cell.given && (
                     <span
                       aria-hidden="true"

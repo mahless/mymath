@@ -102,6 +102,8 @@ export function parseAndValidateBackup(
     savedPlayers,
     theme: validTheme,
     soundEnabled: typeof rawSettings.soundEnabled === 'boolean' ? rawSettings.soundEnabled : true,
+    hapticsEnabled:
+      typeof rawSettings.hapticsEnabled === 'boolean' ? rawSettings.hapticsEnabled : true,
     instantVerify: typeof rawSettings.instantVerify === 'boolean' ? rawSettings.instantVerify : true,
   };
 

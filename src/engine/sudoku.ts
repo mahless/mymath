@@ -582,23 +582,18 @@ function buildCarveOrder(
   }
 
   if (strategy === 1) {
-    // Center-weighted or edge-weighted randomized order for distinct visual layouts
+    // Center-weighted or edge-weighted randomized order with gentle jitter so outer lines are not starved
     const center = (size - 1) / 2;
     const preferEdge = rng.next() > 0.5;
-    const groups = rng.shuffle(all);
-    groups.sort((a, b) => {
-      const ra = Math.floor(a / size);
-      const ca = a % size;
-      const rb = Math.floor(b / size);
-      const cb = b % size;
-      const da = Math.abs(ra - center) + Math.abs(ca - center);
-      const db = Math.abs(rb - center) + Math.abs(cb - center);
-      if (Math.abs(da - db) > 0.75) {
-        return preferEdge ? db - da : da - db;
-      }
-      return 0;
+    const scored = all.map((idx) => {
+      const r = Math.floor(idx / size);
+      const c = idx % size;
+      const dist = Math.abs(r - center) + Math.abs(c - center);
+      const jitter = (rng.next() - 0.5) * 1.6;
+      return { idx, key: (preferEdge ? -dist : dist) + jitter };
     });
-    return groups;
+    scored.sort((a, b) => a.key - b.key);
+    return scored.map((item) => item.idx);
   }
 
   if (strategy === 2) {
@@ -707,13 +702,16 @@ function scoreSudokuCandidate(params: {
   const minBox = Math.min(...boxGivens);
   const maxBox = Math.max(...boxGivens);
   const minRow = Math.min(...rowGivens);
+  const maxRow = Math.max(...rowGivens);
   const minCol = Math.min(...colGivens);
+  const maxCol = Math.max(...colGivens);
 
-  // Structural box & line balance penalty so no box/line is completely starved or bloated
+  // Structural box & line balance penalty so no box/line is completely starved, pre-solved, or bloated
   let balanceScore = 20;
   if (minBox === 0) balanceScore -= 18;
   else if (size === 9 && minBox === 1) balanceScore -= 3;
   if (minRow === 0 || minCol === 0) balanceScore -= 12;
+  if (maxRow === size || maxCol === size || maxBox === size) balanceScore -= 80;
   balanceScore -= Math.max(0, maxBox - minBox - 3) * 3;
 
   const emptyCount = board.filter((v) => v <= 0).length;
@@ -771,6 +769,130 @@ function scoreSudokuCandidate(params: {
   );
 }
 
+/**
+ * Ensures no row, column, or box starts completely pre-solved (all `size` cells given)
+ * while maintaining unique solvability and staying within [minGivens, total].
+ */
+function ensureNoFullUnits(params: {
+  board: number[];
+  solution: readonly number[];
+  size: number;
+  boxRows: number;
+  boxCols: number;
+  minGivens: number;
+  rng: SeededRng;
+}): void {
+  const { board, solution, size, boxRows, boxCols, minGivens, rng } = params;
+  const boxesPerRow = size / boxCols;
+  const rowGivens = new Array<number>(size).fill(0);
+  const colGivens = new Array<number>(size).fill(0);
+  const boxGivens = new Array<number>(size).fill(0);
+  let currentGivens = 0;
+
+  for (let idx = 0; idx < board.length; idx++) {
+    if (board[idx] <= 0) continue;
+    const r = Math.floor(idx / size);
+    const c = idx % size;
+    const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+    rowGivens[r]++;
+    colGivens[c]++;
+    boxGivens[b]++;
+    currentGivens++;
+  }
+
+  for (let pass = 0; pass < size * 3; pass++) {
+    const fullRow = rowGivens.findIndex((cnt) => cnt >= size);
+    const fullCol = colGivens.findIndex((cnt) => cnt >= size);
+    const fullBox = boxGivens.findIndex((cnt) => cnt >= size);
+    if (fullRow === -1 && fullCol === -1 && fullBox === -1) break;
+
+    const candidateIndices: number[] = [];
+    for (let idx = 0; idx < board.length; idx++) {
+      if (board[idx] <= 0) continue;
+      const r = Math.floor(idx / size);
+      const c = idx % size;
+      const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+      if (
+        (fullRow !== -1 && r === fullRow) ||
+        (fullCol !== -1 && c === fullCol) ||
+        (fullBox !== -1 && b === fullBox)
+      ) {
+        candidateIndices.push(idx);
+      }
+    }
+
+    // Prefer cells that break multiple full units at once, then randomized
+    const shuffled = rng.shuffle(candidateIndices);
+    shuffled.sort((a, bIdx) => {
+      const ra = Math.floor(a / size);
+      const ca = a % size;
+      const ba = Math.floor(ra / boxRows) * boxesPerRow + Math.floor(ca / boxCols);
+      const rb = Math.floor(bIdx / size);
+      const cb = bIdx % size;
+      const bb = Math.floor(rb / boxRows) * boxesPerRow + Math.floor(cb / boxCols);
+      const scoreA =
+        (rowGivens[ra] >= size ? 1 : 0) +
+        (colGivens[ca] >= size ? 1 : 0) +
+        (boxGivens[ba] >= size ? 1 : 0);
+      const scoreB =
+        (rowGivens[rb] >= size ? 1 : 0) +
+        (colGivens[cb] >= size ? 1 : 0) +
+        (boxGivens[bb] >= size ? 1 : 0);
+      return scoreB - scoreA;
+    });
+
+    let carved = false;
+    for (const idx of shuffled) {
+      const r = Math.floor(idx / size);
+      const c = idx % size;
+      const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+      if (boxGivens[b] <= 1) continue;
+
+      const backup = board[idx];
+      board[idx] = 0;
+      if (countSudokuSolutions(board, size, boxRows, boxCols, 2) === 1) {
+        rowGivens[r]--;
+        colGivens[c]--;
+        boxGivens[b]--;
+        currentGivens--;
+        carved = true;
+        break;
+      }
+      board[idx] = backup;
+    }
+
+    if (!carved) break;
+
+    // Keep total givens >= minGivens by restoring one cell in a sparse unit without making any unit full
+    if (currentGivens < minGivens) {
+      const emptyCells: { idx: number; score: number }[] = [];
+      for (let idx = 0; idx < board.length; idx++) {
+        if (board[idx] !== 0) continue;
+        const r = Math.floor(idx / size);
+        const c = idx % size;
+        const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+        if (rowGivens[r] + 1 >= size || colGivens[c] + 1 >= size || boxGivens[b] + 1 >= size) {
+          continue;
+        }
+        const spareScore = size * 3 - (rowGivens[r] + colGivens[c] + boxGivens[b]);
+        emptyCells.push({ idx, score: spareScore });
+      }
+      if (emptyCells.length > 0) {
+        emptyCells.sort((a, b) => b.score - a.score);
+        const pick = emptyCells[0].idx;
+        const r = Math.floor(pick / size);
+        const c = pick % size;
+        const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+        board[pick] = solution[pick];
+        rowGivens[r]++;
+        colGivens[c]++;
+        boxGivens[b]++;
+        currentGivens++;
+      }
+    }
+  }
+}
+
 export function generateSudokuPuzzle(params: {
   difficulty: DifficultyLevel;
   seed?: number;
@@ -822,9 +944,24 @@ export function generateSudokuPuzzle(params: {
     const strategy = attempt % 6;
     const indices = buildCarveOrder(size, boxRows, boxCols, strategy, rng);
 
+    const rowGivens = new Array<number>(size).fill(size);
+    const colGivens = new Array<number>(size).fill(size);
     const boxGivens = new Array<number>(size).fill(size);
+    let fullRowsCount = size;
+    let fullColsCount = size;
+    let fullBoxesCount = size;
     let currentGivens = total;
-    const minBoxFloor = size >= 9 ? 1 : 1;
+    const minBoxFloor = 1;
+
+    const recordCarvedCell = (r: number, c: number, b: number) => {
+      if (rowGivens[r] === size) fullRowsCount--;
+      if (colGivens[c] === size) fullColsCount--;
+      if (boxGivens[b] === size) fullBoxesCount--;
+      rowGivens[r]--;
+      colGivens[c]--;
+      boxGivens[b]--;
+      currentGivens--;
+    };
 
     // Symmetric pair carving for strategies 3 & 4, balanced single carving otherwise
     const useSymmetricPairs = strategy === 3 || strategy === 4;
@@ -837,7 +974,16 @@ export function generateSudokuPuzzle(params: {
       const c1 = idx % size;
       const b1 = Math.floor(r1 / boxRows) * boxesPerRow + Math.floor(c1 / boxCols);
 
-      if (useSymmetricPairs && k + 1 < indices.length && currentGivens - targetGivens >= 2) {
+      const maxFullUnits = Math.max(fullRowsCount, fullColsCount, fullBoxesCount);
+      const reserveMode = maxFullUnits > 0 && currentGivens - targetGivens <= maxFullUnits + 1;
+      const touchesFullUnit1 =
+        rowGivens[r1] === size || colGivens[c1] === size || boxGivens[b1] === size;
+
+      if (reserveMode && !touchesFullUnit1) {
+        continue;
+      }
+
+      if (!reserveMode && useSymmetricPairs && k + 1 < indices.length && currentGivens - targetGivens >= 2) {
         const opp = indices[k + 1];
         const expectedPair =
           strategy === 3
@@ -855,9 +1001,8 @@ export function generateSudokuPuzzle(params: {
             board[idx] = 0;
             board[opp] = 0;
             if (countSudokuSolutions(board, size, boxRows, boxCols, 2) === 1) {
-              currentGivens -= 2;
-              boxGivens[b1]--;
-              boxGivens[b2]--;
+              recordCarvedCell(r1, c1, b1);
+              recordCarvedCell(r2, c2, b2);
               k++;
               continue;
             } else {
@@ -872,27 +1017,40 @@ export function generateSudokuPuzzle(params: {
       const backup = board[idx];
       board[idx] = 0;
       if (countSudokuSolutions(board, size, boxRows, boxCols, 2) === 1) {
-        currentGivens--;
-        boxGivens[b1]--;
+        recordCarvedCell(r1, c1, b1);
       } else {
         board[idx] = backup;
       }
     }
 
-    // Second pass if box-floor skipped cells kept currentGivens above target + 3
+    // Second pass if reserve/box-floor skipped cells kept currentGivens above target + 3
     if (currentGivens > givenCount + 3) {
       for (const idx of indices) {
         if (currentGivens <= givenCount + 2) break;
         if (board[idx] === 0) continue;
+        const r = Math.floor(idx / size);
+        const c = idx % size;
+        const b = Math.floor(r / boxRows) * boxesPerRow + Math.floor(c / boxCols);
+        if (boxGivens[b] - 1 < minBoxFloor) continue;
         const backup = board[idx];
         board[idx] = 0;
         if (countSudokuSolutions(board, size, boxRows, boxCols, 2) === 1) {
-          currentGivens--;
+          recordCarvedCell(r, c, b);
         } else {
           board[idx] = backup;
         }
       }
     }
+
+    ensureNoFullUnits({
+      board,
+      solution,
+      size,
+      boxRows,
+      boxCols,
+      minGivens: givenCount,
+      rng,
+    });
 
     const maskStr = board.map((v) => (v > 0 ? String(v) : '.')).join('');
     const fingerprint = `sudoku:${difficulty}:${size}:${maskStr}`;
@@ -987,6 +1145,15 @@ export function generateSudokuPuzzle(params: {
       board[idx] = backup;
     }
   }
+  ensureNoFullUnits({
+    board,
+    solution,
+    size,
+    boxRows,
+    boxCols,
+    minGivens: givenCount,
+    rng,
+  });
   const maskStr = board.map((v) => (v > 0 ? String(v) : '.')).join('');
   const cells: SudokuCell[] = [];
   for (let idx = 0; idx < total; idx++) {

@@ -25,6 +25,7 @@ import { PuzzleGrid } from './PuzzleGrid';
 interface GamePlayViewProps {
   puzzle: Puzzle;
   inputs: Record<number, string>;
+  hintReason?: string | null;
   selectedCellIndex: number | null;
   hintedIndices: ReadonlySet<number>;
   elapsedSeconds: number;
@@ -58,6 +59,7 @@ interface GamePlayViewProps {
 export const GamePlayView: React.FC<GamePlayViewProps> = ({
   puzzle,
   inputs,
+  hintReason = null,
   selectedCellIndex,
   hintedIndices,
   elapsedSeconds,
@@ -238,6 +240,17 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
                 instantVerify={instantVerify}
                 onSelectCell={onSelectCell}
               />
+
+              {hintReason && (
+                <div
+                  data-testid="hint-explanation"
+                  role="status"
+                  className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/90 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/50 dark:text-amber-200"
+                >
+                  <Lightbulb className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                  <span className="truncate">{hintReason}</span>
+                </div>
+              )}
 
               <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-center sm:mt-2.5 sm:gap-2.5">
                 <div

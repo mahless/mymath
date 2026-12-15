@@ -216,6 +216,7 @@ export interface SavedSudokuState {
   id: 'current_sudoku';
   puzzle: SudokuPuzzle;
   inputs: Record<number, number>;
+  notes?: Record<number, number[]>;
   hintedIndices: number[];
   elapsedSeconds: number;
   mistakes: number;
@@ -348,5 +349,6 @@ export interface UserSettings {
   savedPlayers: string[];
   theme: ThemeMode;
   soundEnabled: boolean;
+  hapticsEnabled?: boolean;
   instantVerify: boolean;
 }

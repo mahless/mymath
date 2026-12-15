@@ -6,6 +6,7 @@ import {
   Sun,
   User,
   UserPlus,
+  Vibrate,
   Volume2,
   VolumeX,
   X,
@@ -24,6 +25,8 @@ interface SettingsModalProps {
   onOpenStats: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  hapticsEnabled: boolean;
+  onToggleHaptics: () => void;
   themeMode: ThemeMode;
   onCycleTheme: () => void;
 }
@@ -39,6 +42,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenStats,
   soundEnabled,
   onToggleSound,
+  hapticsEnabled,
+  onToggleHaptics,
   themeMode,
   onCycleTheme,
 }) => {
@@ -200,13 +205,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </p>
           </section>
 
-          {/* 3 Side-by-Side Game-Style Action Buttons */}
-          <div className="grid grid-cols-3 gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
+          {/* 4 Game-Style Action Buttons */}
+          <div className="grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-4">
             <button
               type="button"
               data-testid="settings-stats-btn"
               onClick={onOpenStats}
-              className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-indigo-200 bg-indigo-50 px-2 py-3 text-xs font-bold text-indigo-700 shadow-2xs transition hover:bg-indigo-100 active:scale-[0.97] dark:border-indigo-500/40 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+              className="flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-indigo-200 bg-indigo-50 px-2 py-3 text-xs font-bold text-indigo-700 shadow-2xs transition hover:bg-indigo-100 active:scale-[0.97] dark:border-indigo-500/40 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
             >
               <BarChart3 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
               <span>الإحصائيات</span>
@@ -218,7 +223,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClick={onToggleSound}
               aria-label={soundEnabled ? 'الصوت: مفعل' : 'الصوت: مكتوم'}
               aria-pressed={soundEnabled}
-              className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-teal-200 bg-teal-50 px-2 py-3 text-xs font-bold text-teal-800 shadow-2xs transition hover:bg-teal-100 active:scale-[0.97] dark:border-teal-500/40 dark:bg-teal-950/60 dark:text-teal-200 dark:hover:bg-teal-900/60"
+              className="flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-teal-200 bg-teal-50 px-2 py-3 text-xs font-bold text-teal-800 shadow-2xs transition hover:bg-teal-100 active:scale-[0.97] dark:border-teal-500/40 dark:bg-teal-950/60 dark:text-teal-200 dark:hover:bg-teal-900/60"
             >
               {soundEnabled ? (
                 <Volume2 className="h-5 w-5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
@@ -230,11 +235,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <button
               type="button"
+              data-testid="settings-haptics-btn"
+              onClick={onToggleHaptics}
+              aria-label={hapticsEnabled ? 'الاهتزاز: مفعل' : 'الاهتزاز: متوقف'}
+              aria-pressed={hapticsEnabled}
+              className={`flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-xs font-bold shadow-2xs transition active:scale-[0.97] ${
+                hapticsEnabled
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900/60'
+                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Vibrate
+                className={`h-5 w-5 ${
+                  hapticsEnabled
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+                aria-hidden="true"
+              />
+              <span>الاهتزاز</span>
+            </button>
+
+            <button
+              type="button"
               data-testid="settings-theme-btn"
               data-theme-mode={themeMode}
               onClick={onCycleTheme}
               aria-label={themeAriaLabel}
-              className={`flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-xs font-bold shadow-2xs transition active:scale-[0.97] ${themeButtonClasses}`}
+              className={`flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-xs font-bold shadow-2xs transition active:scale-[0.97] ${themeButtonClasses}`}
             >
               {themeMode === 'light' ? (
                 <Sun className="h-5 w-5 text-amber-500" aria-hidden="true" />
