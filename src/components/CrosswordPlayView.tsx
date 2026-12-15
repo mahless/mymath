@@ -279,19 +279,15 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
                         : undefined
                     }
                     title={canToggleAtCell ? 'اضغط لتبديل الاتجاه (أفقي / رأسي)' : undefined}
-                    className={`flex min-h-[52px] w-full flex-col items-center justify-center gap-0.5 rounded-2xl border border-indigo-200/80 bg-indigo-50/75 px-4 py-2 text-center dark:border-indigo-800/70 dark:bg-indigo-950/40 sm:min-h-[58px] sm:px-5 sm:py-2.5 ${
+                    className={`flex min-h-[54px] w-full items-center justify-center rounded-2xl border border-indigo-200/80 bg-indigo-50/75 px-4 py-3 text-center dark:border-indigo-800/70 dark:bg-indigo-950/40 sm:min-h-[60px] sm:px-6 sm:py-3.5 ${
                       canToggleAtCell
                         ? 'cursor-pointer transition hover:bg-indigo-100/70 dark:hover:bg-indigo-950/65'
                         : ''
                     }`}
                   >
-                    <span className="font-num text-[11px] font-bold tracking-wide text-indigo-700/90 dark:text-indigo-300/90 sm:text-xs">
-                      {activeWord.number} · {activeWord.direction === 'across' ? 'أفقي' : 'رأسي'} ·{' '}
-                      {activeWord.length} أحرف
-                    </span>
                     <p
                       data-testid="active-clue-text"
-                      className="text-base font-bold leading-relaxed text-slate-900 dark:text-slate-100 sm:text-lg"
+                      className="text-base font-bold leading-relaxed text-slate-900 dark:text-slate-100 sm:text-xl"
                     >
                       {activeWord.clue}
                     </p>
