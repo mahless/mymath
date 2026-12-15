@@ -510,7 +510,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
 
             {/* 4 Operations Grid */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
+            <div data-testid="operations-grid" className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
               {OPERATIONS.map((op) => {
                 const meta = OPERATION_META[op];
                 const active = selectedOperation === op;
@@ -521,7 +521,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     data-testid={`op-${op}`}
                     onClick={() => onSelectOperation(op)}
                     aria-pressed={active}
-                    className={`flex min-h-[44px] items-center justify-center gap-1 sm:gap-1.5 rounded-xl border bg-indigo-50/70 px-1.5 py-2 transition active:scale-[0.98] dark:bg-indigo-950/60 sm:px-3 ${
+                    className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl border bg-indigo-50/70 px-1 py-2 transition active:scale-[0.98] dark:bg-indigo-950/60 sm:gap-1.5 sm:px-3 ${
                       active
                         ? 'border-indigo-600 text-indigo-700 shadow-xs dark:border-indigo-400 dark:text-indigo-300'
                         : 'border-slate-200/90 text-slate-700 hover:border-indigo-300 dark:border-slate-800 dark:text-slate-200 dark:hover:border-indigo-700'
