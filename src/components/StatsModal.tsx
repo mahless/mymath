@@ -1,4 +1,4 @@
-import { Award, ChevronDown, Download, Trash2, Upload, User, X } from 'lucide-react';
+import { Award, Check, ChevronDown, Download, RefreshCw, Trash2, Upload, User, X } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type MindGamesBackupV1,
@@ -12,6 +12,19 @@ import {
   isResultWin,
 } from '../engine/stats';
 import { XO_VARIANT_META } from '../engine/xo';
+import {
+  clearLinkedBackupFileHandle,
+  loadLinkedBackupFileHandle,
+  saveLinkedBackupFileHandle,
+} from '../storage/db';
+import {
+  type LinkedFileHandle,
+  pickOpenBackupFileHandle,
+  pickSaveBackupFileHandle,
+  supportsOpenFilePicker,
+  triggerJsonBlobDownload,
+  writeJsonToLinkedHandle,
+} from '../utils/localBackupFile';
 import type { CompletedGameResult, GameMode, SeenPuzzleRecord } from '../engine/types';
 
 interface StatsModalProps {
@@ -64,13 +77,13 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [gameFilter, setGameFilter] = useState<StatsGameFilter>('all');
   const [playerFilter, setPlayerFilter] = useState<string>('all');
-  const [backupStatus, setBackupStatus] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [linkedHandle, setLinkedHandle] = useState<LinkedFileHandle | null>(null);
+  const [justUpdated, setJustUpdated] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const wasOpenRef = useRef(false);
+  const updatedFlashTimerRef = useRef<number | null>(null);
 
   const knownPlayers = useMemo(() => {
     const names = new Set<string>();
@@ -88,7 +101,11 @@ export const StatsModal: React.FC<StatsModalProps> = ({
       setVisibleCount(5);
       setConfirmDelete(false);
       setGameFilter('all');
-      setBackupStatus(null);
+      setBackupError(null);
+      setJustUpdated(false);
+      void loadLinkedBackupFileHandle().then((handle) => {
+        setLinkedHandle(handle);
+      });
       const activeTrimmed = currentPlayerName.trim();
       const hasResultsForActive =
         activeTrimmed.length > 0 &&
@@ -97,6 +114,14 @@ export const StatsModal: React.FC<StatsModalProps> = ({
     }
     wasOpenRef.current = open;
   }, [open, currentPlayerName, results]);
+
+  useEffect(() => {
+    return () => {
+      if (updatedFlashTimerRef.current !== null) {
+        window.clearTimeout(updatedFlashTimerRef.current);
+      }
+    };
+  }, []);
 
   const filteredResults = useMemo(() => {
     return results.filter((res) => {
@@ -117,32 +142,100 @@ export const StatsModal: React.FC<StatsModalProps> = ({
     [filteredResults]
   );
 
-  const handleExportClick = async () => {
+  const flashUpdatedFeedback = () => {
+    setJustUpdated(true);
+    if (updatedFlashTimerRef.current !== null) {
+      window.clearTimeout(updatedFlashTimerRef.current);
+    }
+    updatedFlashTimerRef.current = window.setTimeout(() => {
+      setJustUpdated(false);
+      updatedFlashTimerRef.current = null;
+    }, 1500);
+  };
+
+  const handleExportOrUpdateClick = async () => {
     if (backupBusy) return;
     setBackupBusy(true);
-    setBackupStatus(null);
+    setBackupError(null);
     try {
       const payload = await onExportBackup();
       const jsonText = serializeBackup(payload);
-      const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const dateStamp = new Date().toISOString().slice(0, 10);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `mind-games-backup-${dateStamp}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      setBackupStatus({
-        type: 'success',
-        text: `تم تصدير النسخة الاحتياطية (${payload.results.length} نتيجة، ${payload.seenRecords.length} لغزًا).`,
-      });
+
+      if (linkedHandle) {
+        const res = await writeJsonToLinkedHandle(linkedHandle, jsonText, true);
+        if (res === 'written') {
+          flashUpdatedFeedback();
+          return;
+        }
+        if (res === 'permission_denied') {
+          setBackupError('تعذّر الحصول على صلاحية الكتابة على الملف.');
+          return;
+        }
+        if (res === 'not_found') {
+          await clearLinkedBackupFileHandle();
+          setLinkedHandle(null);
+        } else {
+          setBackupError('تعذّر تحديث الملف.');
+          return;
+        }
+      }
+
+      const pickRes = await pickSaveBackupFileHandle();
+      if (pickRes.status === 'cancelled') return;
+      if (pickRes.status === 'picked') {
+        const writeRes = await writeJsonToLinkedHandle(pickRes.handle, jsonText, true);
+        if (writeRes === 'written') {
+          await saveLinkedBackupFileHandle(pickRes.handle);
+          setLinkedHandle(pickRes.handle);
+          flashUpdatedFeedback();
+        } else {
+          setBackupError('تعذّر حفظ الملف.');
+        }
+        return;
+      }
+
+      triggerJsonBlobDownload(jsonText, 'mind-games-backup.json');
     } catch {
-      setBackupStatus({
-        type: 'error',
-        text: 'تعذّر تصدير النسخة الاحتياطية. حاول مرة أخرى.',
-      });
+      setBackupError('تعذّر تصدير النسخة الاحتياطية.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleImportText = async (text: string, handleToLink?: LinkedFileHandle) => {
+    const parsed = parseAndValidateBackup(text);
+    if (!parsed.ok) {
+      setBackupError(parsed.errorAr);
+      return;
+    }
+    await onImportBackup(parsed.data);
+    if (handleToLink) {
+      await saveLinkedBackupFileHandle(handleToLink);
+      setLinkedHandle(handleToLink);
+    }
+    flashUpdatedFeedback();
+  };
+
+  const handleImportClick = async () => {
+    if (backupBusy) return;
+    setBackupError(null);
+    if (!supportsOpenFilePicker()) {
+      fileInputRef.current?.click();
+      return;
+    }
+    setBackupBusy(true);
+    try {
+      const pickRes = await pickOpenBackupFileHandle();
+      if (pickRes.status === 'cancelled') return;
+      if (pickRes.status === 'unsupported') {
+        fileInputRef.current?.click();
+        return;
+      }
+      const file = await pickRes.handle.getFile();
+      const text = await file.text();
+      await handleImportText(text, pickRes.handle);
+    } catch {
+      setBackupError('تعذّر قراءة الملف.');
     } finally {
       setBackupBusy(false);
     }
@@ -154,24 +247,12 @@ export const StatsModal: React.FC<StatsModalProps> = ({
     if (!file) return;
 
     setBackupBusy(true);
-    setBackupStatus(null);
+    setBackupError(null);
     try {
       const text = await file.text();
-      const parsed = parseAndValidateBackup(text);
-      if (!parsed.ok) {
-        setBackupStatus({ type: 'error', text: parsed.errorAr });
-        return;
-      }
-      const imported = await onImportBackup(parsed.data);
-      setBackupStatus({
-        type: 'success',
-        text: `تم استيراد ${imported.importedResults} نتيجة و${imported.importedSeen} لغزًا إلى جهازك بنجاح.`,
-      });
+      await handleImportText(text);
     } catch {
-      setBackupStatus({
-        type: 'error',
-        text: 'تعذّر قراءة ملف النسخة الاحتياطية المختار.',
-      });
+      setBackupError('تعذّر قراءة الملف.');
     } finally {
       setBackupBusy(false);
     }
@@ -390,40 +471,52 @@ export const StatsModal: React.FC<StatsModalProps> = ({
             </div>
           </div>
 
-          {/* Device Transfer Backup Export / Import */}
+          {/* Device Transfer Backup Export / Update / Import */}
           <div
             data-testid="stats-backup-section"
             className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40"
           >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  النسخ الاحتياطي ونقل السجل
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  احفظ ملف السجل والشارات لاستعادتها عند تغيير الهاتف أو المتصفح.
-                </p>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                النسخ الاحتياطي
+              </h3>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   data-testid="export-backup-btn"
                   disabled={backupBusy}
-                  onClick={() => void handleExportClick()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+                  onClick={() => void handleExportOrUpdateClick()}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white transition disabled:opacity-50 ${
+                    justUpdated
+                      ? 'bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600'
+                      : 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
+                  }`}
                 >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>تصدير السجل</span>
+                  {linkedHandle ? (
+                    <>
+                      {justUpdated ? (
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>تحديث</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>تصدير</span>
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
                   data-testid="import-backup-btn"
                   disabled={backupBusy}
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => void handleImportClick()}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>استيراد السجل</span>
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>استيراد</span>
                 </button>
                 <input
                   ref={fileInputRef}
@@ -435,17 +528,13 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 />
               </div>
             </div>
-            {backupStatus && (
+            {backupError && (
               <p
                 role="status"
                 data-testid="backup-status-msg"
-                className={`mt-2.5 text-xs font-semibold ${
-                  backupStatus.type === 'success'
-                    ? 'text-emerald-700 dark:text-emerald-300'
-                    : 'text-rose-700 dark:text-rose-300'
-                }`}
+                className="mt-2 text-xs font-semibold text-rose-700 dark:text-rose-300"
               >
-                {backupStatus.text}
+                {backupError}
               </p>
             )}
           </div>

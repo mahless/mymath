@@ -1,4 +1,5 @@
-import { buildBackupPayload, type MindGamesBackupV1 } from '../engine/backup';
+import { buildBackupPayload, serializeBackup, type MindGamesBackupV1 } from '../engine/backup';
+import { writeJsonToLinkedHandle } from '../utils/localBackupFile';
 import { buildDailyWorkoutStorageId } from '../engine/dailyWorkout';
 import type {
   CompletedGameResult,
@@ -266,6 +267,7 @@ export async function saveCompletedResult(
     const tx = db.transaction(STORES.RESULTS, 'readwrite');
     tx.objectStore(STORES.RESULTS).add(result);
     await txDone(tx);
+    scheduleLinkedBackupSync();
   } catch {
     // ignore
   }
@@ -642,6 +644,7 @@ export async function saveDailyWorkoutSession(session: DailyWorkoutSession): Pro
     const tx = db.transaction(STORES.ACTIVE, 'readwrite');
     tx.objectStore(STORES.ACTIVE).put(session);
     await txDone(tx);
+    scheduleLinkedBackupSync();
   } catch {
     // ignore
   }
@@ -787,6 +790,7 @@ export async function importFullBackup(backup: MindGamesBackupV1): Promise<{
   }
 
   await txDone(tx);
+  scheduleLinkedBackupSync();
 
   return {
     importedResults,
@@ -810,6 +814,7 @@ export async function clearAllHistory(): Promise<void> {
       }
     }
     await txDone(tx);
+    scheduleLinkedBackupSync();
   } catch {
     // ignore
   }
@@ -888,3 +893,68 @@ export async function saveSettings(settings: UserSettings): Promise<void> {
     // ignore
   }
 }
+
+const LINKED_BACKUP_KEY = 'linked_backup_file';
+
+export async function loadLinkedBackupFileHandle(): Promise<FileSystemFileHandle | null> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SETTINGS, 'readonly');
+    const row = await reqToPromise<{ key: string; handle: FileSystemFileHandle } | undefined>(
+      tx.objectStore(STORES.SETTINGS).get(LINKED_BACKUP_KEY)
+    );
+    if (!row || !row.handle || typeof row.handle.createWritable !== 'function') {
+      return null;
+    }
+    return row.handle;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveLinkedBackupFileHandle(handle: FileSystemFileHandle): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SETTINGS, 'readwrite');
+    tx.objectStore(STORES.SETTINGS).put({ key: LINKED_BACKUP_KEY, handle });
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function clearLinkedBackupFileHandle(): Promise<void> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORES.SETTINGS, 'readwrite');
+    tx.objectStore(STORES.SETTINGS).delete(LINKED_BACKUP_KEY);
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+let linkedSyncTimer: number | null = null;
+
+function scheduleLinkedBackupSync(): void {
+  if (typeof window === 'undefined') return;
+  if (linkedSyncTimer !== null) {
+    window.clearTimeout(linkedSyncTimer);
+  }
+  linkedSyncTimer = window.setTimeout(async () => {
+    linkedSyncTimer = null;
+    try {
+      const handle = await loadLinkedBackupFileHandle();
+      if (!handle) return;
+      const payload = await exportFullBackup();
+      const result = await writeJsonToLinkedHandle(handle, serializeBackup(payload), false);
+      if (result === 'not_found') {
+        await clearLinkedBackupFileHandle();
+      }
+    } catch {
+      // ignore background sync failures
+    }
+  }, 400);
+}
+
+
