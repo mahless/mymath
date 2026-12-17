@@ -1975,17 +1975,52 @@ export default function App() {
       if (!cell || cell.isBlack) return;
 
       const resolvedChar = resolveCrosswordCharForCell(ch, cell.solution);
-      const nextInputs = { ...crosswordInputs, [cell.index]: resolvedChar };
-      setCrosswordInputs(nextInputs);
+      const isSameInput = (crosswordInputs[cell.index] ?? '') === resolvedChar;
+      const nextInputs = isSameInput
+        ? crosswordInputs
+        : { ...crosswordInputs, [cell.index]: resolvedChar };
+
+      if (!isSameInput) {
+        setCrosswordInputs(nextInputs);
+      }
 
       if (resolvedChar !== cell.solution) {
-        setCrosswordMistakes((m) => m + 1);
-        if (settings.instantVerify) {
+        if (!isSameInput) {
+          const nextMistakes = crosswordMistakes + 1;
+          setCrosswordMistakes(nextMistakes);
           playErrorSound(settings.soundEnabled);
           triggerHaptic('error', hapticsEnabled);
+
+          if (nextMistakes >= MAX_MISTAKES) {
+            if (!activeDailyWorkout && !crosswordPuzzle.isDaily) {
+              const totalAllowedHints = CROSSWORD_DIFFICULTY_META[crosswordPuzzle.difficulty].hintAllowance;
+              const hintsUsed = Math.max(0, totalAllowedHints - crosswordHintsRemaining);
+              void Promise.all([
+                deleteActiveCrosswordGame(),
+                saveCompletedResult({
+                  puzzleFingerprint: crosswordPuzzle.fingerprint,
+                  operation: 'add',
+                  gameMode: 'crossword',
+                  playerName: settings.playerName.trim() || undefined,
+                  difficulty: crosswordPuzzle.difficulty,
+                  topologyId: `crossword_${crosswordPuzzle.rows}x${crosswordPuzzle.cols}`,
+                  isDaily: false,
+                  elapsedSeconds: crosswordElapsedSeconds,
+                  score: 0,
+                  accuracy: 0,
+                  hintsUsed,
+                  mistakes: nextMistakes,
+                  won: false,
+                  completedAt: Date.now(),
+                }),
+              ]).then(() => refreshLibraryData());
+            }
+            setScreen('lost');
+            return;
+          }
         } else {
-          playTapSound(settings.soundEnabled);
-          triggerHaptic('tap', hapticsEnabled);
+          playErrorSound(settings.soundEnabled);
+          triggerHaptic('error', hapticsEnabled);
         }
       } else {
         playTapSound(settings.soundEnabled);
@@ -2019,10 +2054,15 @@ export default function App() {
       playingMode,
       crosswordInputs,
       crosswordDirection,
-      settings.instantVerify,
+      crosswordMistakes,
+      crosswordHintsRemaining,
+      crosswordElapsedSeconds,
+      activeDailyWorkout,
       settings.soundEnabled,
+      settings.playerName,
       hapticsEnabled,
       getActiveCrosswordWord,
+      refreshLibraryData,
     ]
   );
 
@@ -2398,6 +2438,8 @@ export default function App() {
             if (screen === 'lost') {
               if (playingMode === 'sudoku') {
                 handleRestartSudoku();
+              } else if (playingMode === 'crossword') {
+                handleRestartCrossword();
               } else {
                 handleRestartPuzzle();
               }
@@ -3003,7 +3045,15 @@ export default function App() {
           mistakes={crosswordMistakes}
           instantVerify={settings.instantVerify}
           progress={crosswordProgress}
-          gameStatus={screen === 'paused' ? 'paused' : screen === 'victory' ? 'victory' : 'playing'}
+          gameStatus={
+            screen === 'paused'
+              ? 'paused'
+              : screen === 'victory'
+                ? 'victory'
+                : screen === 'lost'
+                  ? 'lost'
+                  : 'playing'
+          }
           victorySummary={victorySummary}
           onSelectCell={handleSelectCrosswordCell}
           onSelectWord={handleSelectCrosswordWord}
