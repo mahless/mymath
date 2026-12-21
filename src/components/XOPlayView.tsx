@@ -18,9 +18,9 @@ import {
   XO_DIFFICULTY_META,
   XO_SERIES_META,
   XO_VARIANT_META,
-  getExpiringCellIndex,
   getSeriesTargetWins,
   getSeriesWinner,
+  needsPieceSelectionToMove,
 } from '../engine/xo';
 import { XOGrid } from './XOGrid';
 
@@ -32,6 +32,8 @@ interface XOPlayViewProps {
   elapsedSeconds: number;
   hintsUsed: number;
   hintedCellIndex: number | null;
+  hintedRemoveIndex?: number | null;
+  selectedPieceIndex?: number | null;
   selectedCellIndex?: number | null;
   isAIThinking: boolean;
   gameStatus: 'playing' | 'paused' | 'victory';
@@ -55,6 +57,8 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
   playerName,
   elapsedSeconds,
   hintedCellIndex,
+  hintedRemoveIndex = null,
+  selectedPieceIndex = null,
   selectedCellIndex = null,
   isAIThinking,
   gameStatus,
@@ -77,7 +81,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
   const seriesWinner = getSeriesWinner(scoreboard, config.seriesFormat);
   const customName = playerName?.trim() || '';
 
-  const expiringCellIndex = getExpiringCellIndex(game);
+  const mustSelectPiece = needsPieceSelectionToMove(game);
   const aiMark: XOMark = config.playerMark === 'X' ? 'O' : 'X';
   const isHumanTurn =
     game.winner === null &&
@@ -286,16 +290,24 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
 
               <XOGrid
                 game={game}
-                expiringCellIndex={expiringCellIndex}
+                expiringCellIndex={null}
                 hintedCellIndex={hintedCellIndex}
+                hintedRemoveIndex={hintedRemoveIndex}
+                selectedPieceIndex={selectedPieceIndex}
                 selectedCellIndex={selectedCellIndex}
+                mustSelectPiece={isHumanTurn && mustSelectPiece}
                 disabled={!isHumanTurn}
                 onSelectCell={onSelectCell}
               />
 
-              <p className="mt-3 text-center text-[13px] leading-relaxed text-slate-500 dark:text-slate-400 sm:text-xs">
-                {config.variant === 'infinity3' && expiringCellIndex !== null
-                  ? 'القطعة المحددة بإطار متقطع كهرماني ستختفي عند النقلة القادمة'
+              <p
+                data-testid="xo-helper-text"
+                className="mt-3 text-center text-[13px] leading-relaxed text-slate-500 dark:text-slate-400 sm:text-xs"
+              >
+                {config.variant === 'infinity3' && isHumanTurn && mustSelectPiece
+                  ? selectedPieceIndex === null
+                    ? 'اختر إحدى قطعك الثلاث (بإطار أصفر) ثم اضغط على مربع فارغ لنقلها'
+                    : 'الآن اضغط على مربع فارغ لنقل القطعة المحددة بالإطار الأصفر'
                   : variantMeta.subtitleAr}
               </p>
 

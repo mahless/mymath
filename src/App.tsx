@@ -41,13 +41,15 @@ import {
 } from './engine/sudoku';
 import {
   XO_DIFFICULTY_META,
+  applyXOAction,
   applyXOMove,
   calculateXOScore,
-  chooseAIMove,
+  chooseAIMoveAction,
   createInitialScoreboard,
   createInitialXOBoard,
-  getBestHintMove,
+  getBestHintAction,
   getSeriesWinner,
+  needsPieceSelectionToMove,
   undoLastXOMove,
 } from './engine/xo';
 import type {
@@ -174,6 +176,8 @@ export default function App() {
   const [xoElapsedSeconds, setXOElapsedSeconds] = useState(0);
   const [xoHintsUsed, setXOHintsUsed] = useState(0);
   const [xoHintedCell, setXOHintedCell] = useState<number | null>(null);
+  const [xoHintedRemoveCell, setXOHintedRemoveCell] = useState<number | null>(null);
+  const [xoSelectedPieceIndex, setXOSelectedPieceIndex] = useState<number | null>(null);
   const [xoSelectedCellIndex, setXOSelectedCellIndex] = useState<number | null>(null);
   const [xoAIThinking, setXOAIThinking] = useState(false);
 
@@ -721,6 +725,8 @@ export default function App() {
       setXOElapsedSeconds(0);
       setXOHintsUsed(0);
       setXOHintedCell(null);
+      setXOHintedRemoveCell(null);
+      setXOSelectedPieceIndex(null);
       setXOSelectedCellIndex(null);
       setXOAIThinking(false);
       setVictorySummary(null);
@@ -2210,6 +2216,8 @@ export default function App() {
   const commitXOBoardTransition = useCallback(
     (nextGame: XOBoardState) => {
       setXOHintedCell(null);
+      setXOHintedRemoveCell(null);
+      setXOSelectedPieceIndex(null);
       setXOGame(nextGame);
 
       if (nextGame.winner === null) {
@@ -2313,9 +2321,9 @@ export default function App() {
     setXOAIThinking(true);
     const timer = window.setTimeout(() => {
       setXOAIThinking(false);
-      const aiMove = chooseAIMove(xoGame, xoConfig.difficulty);
-      if (aiMove !== null) {
-        commitXOBoardTransition(applyXOMove(xoGame, aiMove));
+      const aiAction = chooseAIMoveAction(xoGame, xoConfig.difficulty);
+      if (aiAction !== null) {
+        commitXOBoardTransition(applyXOAction(xoGame, aiAction));
       }
     }, 380);
 
@@ -2334,13 +2342,51 @@ export default function App() {
         return;
       }
       if (xoConfig.mode === 'ai' && xoGame.turn !== xoConfig.playerMark) return;
+
+      if (needsPieceSelectionToMove(xoGame)) {
+        const cell = xoGame.board[index];
+        if (cell === xoGame.turn) {
+          playTapSound(settings.soundEnabled);
+          triggerHaptic('tap', hapticsEnabled);
+          setXOSelectedCellIndex(index);
+          setXOSelectedPieceIndex((prev) => (prev === index ? null : index));
+          if (xoHintedRemoveCell !== null && xoHintedRemoveCell !== index) {
+            setXOHintedCell(null);
+            setXOHintedRemoveCell(null);
+          }
+          return;
+        }
+        if (cell !== null) return;
+        if (xoSelectedPieceIndex === null) {
+          playTapSound(settings.soundEnabled);
+          return;
+        }
+        setXOSelectedCellIndex(index);
+        const next = applyXOMove(xoGame, index, xoSelectedPieceIndex);
+        if (next !== xoGame) {
+          commitXOBoardTransition(next);
+        }
+        return;
+      }
+
       if (xoGame.board[index] !== null) return;
 
       setXOSelectedCellIndex(index);
       const next = applyXOMove(xoGame, index);
       commitXOBoardTransition(next);
     },
-    [playingMode, screen, xoGame, xoAIThinking, xoConfig, commitXOBoardTransition]
+    [
+      playingMode,
+      screen,
+      xoGame,
+      xoAIThinking,
+      xoConfig,
+      xoSelectedPieceIndex,
+      xoHintedRemoveCell,
+      settings.soundEnabled,
+      hapticsEnabled,
+      commitXOBoardTransition,
+    ]
   );
 
   const handleXOUndo = useCallback(() => {
@@ -2351,6 +2397,8 @@ export default function App() {
       playTapSound(settings.soundEnabled);
       triggerHaptic('tap', hapticsEnabled);
       setXOHintedCell(null);
+      setXOHintedRemoveCell(null);
+      setXOSelectedPieceIndex(null);
       setXOGame(undone);
     }
   }, [xoGame, xoAIThinking, screen, xoConfig.mode, settings.soundEnabled, hapticsEnabled]);
@@ -2358,11 +2406,12 @@ export default function App() {
   const handleXOHint = useCallback(() => {
     if (!xoGame || xoGame.winner !== null || xoAIThinking || screen !== 'playing') return;
     if (xoConfig.mode === 'ai' && xoGame.turn !== xoConfig.playerMark) return;
-    const best = getBestHintMove(xoGame);
+    const best = getBestHintAction(xoGame);
     if (best !== null) {
       playEquationSolvedSound(settings.soundEnabled);
       triggerHaptic('success', hapticsEnabled);
-      setXOHintedCell(best);
+      setXOHintedCell(best.index);
+      setXOHintedRemoveCell(best.removeIndex ?? null);
       setXOHintsUsed((h) => h + 1);
     }
   }, [xoGame, xoAIThinking, screen, xoConfig, settings.soundEnabled, hapticsEnabled]);
@@ -2371,6 +2420,8 @@ export default function App() {
     const nextRound = xoScoreboard.roundNumber + 1;
     const nextStarter: 'X' | 'O' = nextRound % 2 === 1 ? 'X' : 'O';
     setXOHintedCell(null);
+    setXOHintedRemoveCell(null);
+    setXOSelectedPieceIndex(null);
     setXOSelectedCellIndex(null);
     setXOAIThinking(false);
     setXOGame(createInitialXOBoard(xoConfig.variant, nextStarter));
@@ -2382,6 +2433,8 @@ export default function App() {
   const handleXORestartRound = useCallback(() => {
     const starter: 'X' | 'O' = xoScoreboard.roundNumber % 2 === 1 ? 'X' : 'O';
     setXOHintedCell(null);
+    setXOHintedRemoveCell(null);
+    setXOSelectedPieceIndex(null);
     setXOSelectedCellIndex(null);
     setXOAIThinking(false);
     setXOGame(createInitialXOBoard(xoConfig.variant, starter));
@@ -2830,6 +2883,8 @@ export default function App() {
     setXOElapsedSeconds(savedXO.elapsedSeconds);
     setXOHintsUsed(savedXO.hintsUsed);
     setXOHintedCell(null);
+    setXOHintedRemoveCell(null);
+    setXOSelectedPieceIndex(null);
     setXOSelectedCellIndex(null);
     setXOAIThinking(false);
     setVictorySummary(null);
@@ -3101,6 +3156,8 @@ export default function App() {
           elapsedSeconds={xoElapsedSeconds}
           hintsUsed={xoHintsUsed}
           hintedCellIndex={xoHintedCell}
+          hintedRemoveIndex={xoHintedRemoveCell}
+          selectedPieceIndex={xoSelectedPieceIndex}
           selectedCellIndex={xoSelectedCellIndex}
           isAIThinking={xoAIThinking}
           gameStatus={screen === 'paused' ? 'paused' : screen === 'victory' ? 'victory' : 'playing'}

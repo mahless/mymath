@@ -5,7 +5,10 @@ interface XOGridProps {
   game: XOBoardState;
   expiringCellIndex: number | null;
   hintedCellIndex: number | null;
+  hintedRemoveIndex?: number | null;
+  selectedPieceIndex?: number | null;
   selectedCellIndex?: number | null;
+  mustSelectPiece?: boolean;
   disabled: boolean;
   onSelectCell: (index: number) => void;
 }
@@ -59,7 +62,10 @@ export const XOGrid: React.FC<XOGridProps> = ({
   game,
   expiringCellIndex,
   hintedCellIndex,
+  hintedRemoveIndex = null,
+  selectedPieceIndex = null,
   selectedCellIndex = null,
+  mustSelectPiece = false,
   disabled,
   onSelectCell,
 }) => {
@@ -95,31 +101,64 @@ export const XOGrid: React.FC<XOGridProps> = ({
           const isWinning = winningSet.has(idx);
           const isExpiring = expiringCellIndex === idx && !isWinning;
           const isHinted = hintedCellIndex === idx && cell === null && game.winner === null;
+          const isOwnSelectable =
+            mustSelectPiece && !disabled && game.winner === null && cell === game.turn;
+          const isPieceSelected = isOwnSelectable && selectedPieceIndex === idx;
+          const isHintedRemove =
+            isOwnSelectable && hintedRemoveIndex === idx && !isPieceSelected;
           const isSelected = selectedCellIndex === idx && game.winner === null;
           const isLastMove =
-            game.lastMoveIndex === idx && game.winner === null && !isExpiring;
-          const canClick = !disabled && cell === null && game.winner === null;
+            game.lastMoveIndex === idx &&
+            game.winner === null &&
+            !isExpiring &&
+            !isPieceSelected;
+          const canClickEmpty =
+            !disabled &&
+            cell === null &&
+            game.winner === null &&
+            (!mustSelectPiece || selectedPieceIndex !== null);
+          const canClick = canClickEmpty || isOwnSelectable;
 
           let tileClasses = `group relative aspect-square flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${tileRadius} `;
 
           if (isWinning) {
             tileClasses +=
               'bg-emerald-50/95 text-emerald-700 border-2 border-emerald-400 shadow-md shadow-emerald-500/15 scale-[1.03] z-10 dark:bg-emerald-950/75 dark:text-emerald-300 dark:border-emerald-500 ';
+          } else if (isPieceSelected) {
+            tileClasses += `bg-yellow-50/95 border-2 border-yellow-400 ring-2 ring-yellow-400/50 shadow-md shadow-yellow-400/20 scale-[1.02] z-10 cursor-pointer dark:bg-yellow-950/55 dark:border-yellow-400 dark:ring-yellow-400/45 ${
+              cell === 'X'
+                ? 'text-indigo-600 dark:text-indigo-300 '
+                : 'text-rose-600 dark:text-rose-300 '
+            }`;
+          } else if (isHintedRemove) {
+            tileClasses += `bg-yellow-50/70 border-2 border-dashed border-yellow-400 cursor-pointer hover:bg-yellow-50 active:scale-[0.97] dark:bg-yellow-950/40 dark:border-yellow-400 ${
+              cell === 'X'
+                ? 'text-indigo-600 dark:text-indigo-300 '
+                : 'text-rose-600 dark:text-rose-300 '
+            }`;
           } else if (isExpiring) {
             tileClasses +=
               'animate-xo-expiring bg-amber-50/90 text-amber-700/80 border-2 border-dashed border-amber-500 dark:bg-amber-950/50 dark:text-amber-300/80 dark:border-amber-400 ';
           } else if (cell === 'X') {
             tileClasses += `bg-indigo-50/85 text-indigo-600 border border-indigo-200/90 dark:bg-indigo-950/55 dark:text-indigo-300 dark:border-indigo-700/75 ${
               isLastMove ? 'ring-2 ring-indigo-500/40 shadow-xs dark:ring-indigo-400/45 ' : ''
+            }${
+              isOwnSelectable
+                ? 'cursor-pointer hover:border-yellow-400 hover:bg-yellow-50/40 active:scale-[0.97] dark:hover:border-yellow-400/80 dark:hover:bg-yellow-950/30 '
+                : ''
             }`;
           } else if (cell === 'O') {
             tileClasses += `bg-rose-50/85 text-rose-600 border border-rose-200/90 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-700/75 ${
               isLastMove ? 'ring-2 ring-rose-500/40 shadow-xs dark:ring-rose-400/45 ' : ''
+            }${
+              isOwnSelectable
+                ? 'cursor-pointer hover:border-yellow-400 hover:bg-yellow-50/40 active:scale-[0.97] dark:hover:border-yellow-400/80 dark:hover:bg-yellow-950/30 '
+                : ''
             }`;
           } else if (isHinted) {
             tileClasses +=
               'bg-amber-50/70 text-amber-600 border-2 border-amber-400 ring-2 ring-amber-400/25 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-400 ';
-          } else if (canClick) {
+          } else if (canClickEmpty) {
             tileClasses +=
               'bg-white border border-slate-200/95 shadow-2xs hover:border-indigo-300 hover:bg-indigo-50/35 active:scale-[0.97] dark:bg-slate-900 dark:border-slate-700 dark:hover:border-indigo-500 dark:hover:bg-indigo-950/30 ';
           } else {
@@ -127,14 +166,18 @@ export const XOGrid: React.FC<XOGridProps> = ({
               'bg-white/85 border border-slate-200/80 dark:bg-slate-900/85 dark:border-slate-800 ';
           }
 
-          if (isSelected && !isWinning) {
+          if (isSelected && !isWinning && !isPieceSelected) {
             tileClasses += 'ring-2 ring-indigo-500 dark:ring-indigo-400 ';
           }
 
           const stateDesc = cell
-            ? isExpiring
-              ? `، ${cell} (ستختفي في النقلة القادمة)`
-              : `، ${cell}`
+            ? isPieceSelected
+              ? `، ${cell} (محددة للنقل بإطار أصفر)`
+              : isOwnSelectable
+                ? `، ${cell} (اضغط لتحديدها ونقلها)`
+                : isExpiring
+                  ? `، ${cell} (ستختفي في النقلة القادمة)`
+                  : `، ${cell}`
             : '، فارغة';
 
           return (
@@ -148,6 +191,9 @@ export const XOGrid: React.FC<XOGridProps> = ({
               data-expiring={isExpiring ? 'true' : 'false'}
               data-last-move={isLastMove ? 'true' : 'false'}
               data-hinted={isHinted ? 'true' : 'false'}
+              data-hinted-remove={isHintedRemove ? 'true' : 'false'}
+              data-piece-selected={isPieceSelected ? 'true' : 'false'}
+              data-selectable-piece={isOwnSelectable ? 'true' : 'false'}
               data-selected={isSelected ? 'true' : 'false'}
               onClick={() => canClick && onSelectCell(idx)}
               aria-label={`خانة صف ${row} عمود ${col}${stateDesc}`}
@@ -172,7 +218,7 @@ export const XOGrid: React.FC<XOGridProps> = ({
                 >
                   <MarkIcon mark={justRemovedMark} size={game.size} faded />
                 </span>
-              ) : canClick ? (
+              ) : canClickEmpty ? (
                 <span
                   className={`pointer-events-none opacity-0 transition-opacity duration-150 group-hover:opacity-100 ${
                     game.turn === 'X'
@@ -192,6 +238,13 @@ export const XOGrid: React.FC<XOGridProps> = ({
                       ? 'bg-indigo-500 dark:bg-indigo-300'
                       : 'bg-rose-500 dark:bg-rose-300'
                   }`}
+                />
+              )}
+
+              {isPieceSelected && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-yellow-400 ring-2 ring-white dark:ring-slate-900"
                 />
               )}
 

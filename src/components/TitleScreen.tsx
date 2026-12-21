@@ -1108,8 +1108,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </h3>
               <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 <li>
-                  • وضع <strong>لا نهائي 3×3</strong> يمنع التعادل نهائيًا عبر اختفاء أقدم قطعة عند
-                  وضع الرابعة.
+                  • وضع <strong>لا نهائي 3×3</strong> يمنع التعادل نهائيًا عبر اختيار إحدى قطعك الثلاث
+                  لنقلها إلى مربع فارغ.
                 </li>
                 <li>
                   • وضع <strong>استراتيجي 4×4</strong> يرفع التحدي لتكوين 4 رموز متتالية.

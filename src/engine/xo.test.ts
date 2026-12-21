@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  applyXOAction,
   applyXOMove,
   checkXOWinner,
   chooseAIMove,
+  chooseAIMoveAction,
   createInitialXOBoard,
+  getBestHintAction,
   getBestHintMove,
   getExpiringCellIndex,
+  needsPieceSelectionToMove,
   undoLastXOMove,
 } from './xo';
 
@@ -44,7 +48,7 @@ test('classic 4x4 requires 4 in a row and does not falsely trigger on 3 in a row
   assert.deepEqual(state.winningLine, [0, 1, 2, 3]);
 });
 
-test('infinity 3x3 limits each player to 3 active pieces and removes oldest on 4th move', () => {
+test('infinity 3x3 requires manual piece selection once a player has 3 pieces', () => {
   let state = createInitialXOBoard('infinity3');
   state = applyXOMove(state, 0); // X1
   state = applyXOMove(state, 4); // O1
@@ -53,16 +57,28 @@ test('infinity 3x3 limits each player to 3 active pieces and removes oldest on 4
   state = applyXOMove(state, 7); // X3 -> X now has [0, 2, 7]
   state = applyXOMove(state, 8); // O3 -> O now has [4, 6, 8]
 
-  // Next is X's turn and X has 3 pieces; oldest piece at 0 must be marked expiring
+  // Next is X's turn and X has 3 pieces; manual selection required, no automatic expiring piece
   assert.equal(state.turn, 'X');
-  assert.equal(getExpiringCellIndex(state), 0);
+  assert.equal(needsPieceSelectionToMove(state), true);
+  assert.equal(getExpiringCellIndex(state), null);
 
-  // X places 4th move at cell 1 -> oldest piece (0) must disappear
-  state = applyXOMove(state, 1);
-  assert.equal(state.board[0], null);
+  // Attempting to place without specifying removeIndex leaves state unchanged
+  const blocked = applyXOMove(state, 1);
+  assert.equal(blocked, state);
+
+  // Attempting to remove an opponent piece leaves state unchanged
+  const invalidRemove = applyXOMove(state, 1, 4);
+  assert.equal(invalidRemove, state);
+
+  // X chooses to move non-oldest piece at cell 7 to cell 1 -> cell 7 disappears, 0 & 2 remain
+  state = applyXOMove(state, 1, 7);
+  assert.equal(state.board[7], null);
+  assert.equal(state.board[0], 'X');
   assert.equal(state.board[1], 'X');
-  assert.deepEqual(state.xQueue, [2, 7, 1]);
-  assert.equal(state.winner, null);
+  assert.equal(state.board[2], 'X');
+  assert.deepEqual(state.xQueue, [0, 2, 1]);
+  assert.equal(state.winner, 'X');
+  assert.deepEqual(state.winningLine, [0, 1, 2]);
 });
 
 test('expert AI takes immediate win, blocks threats, and never loses on classic 3x3', () => {
@@ -104,7 +120,7 @@ test('expert AI takes immediate win, blocks threats, and never loses on classic 
   checkNeverLoses(applyXOMove(createInitialXOBoard('classic3'), 0));
 });
 
-test('undoLastXOMove restores infinity board state including previously vanished pieces', () => {
+test('undoLastXOMove restores infinity board state including manually removed pieces', () => {
   let state = createInitialXOBoard('infinity3');
   state = applyXOMove(state, 0); // X1
   state = applyXOMove(state, 4); // O1
@@ -112,11 +128,12 @@ test('undoLastXOMove restores infinity board state including previously vanished
   state = applyXOMove(state, 6); // O2
   state = applyXOMove(state, 7); // X3
   state = applyXOMove(state, 8); // O3
-  state = applyXOMove(state, 1); // X4 (removes 0)
-  assert.equal(state.board[0], null);
+  state = applyXOMove(state, 1, 2); // X4 (manually removes non-oldest piece 2)
+  assert.equal(state.board[2], null);
+  assert.equal(state.board[1], 'X');
 
   const undone = undoLastXOMove(state, 1);
-  assert.equal(undone.board[0], 'X');
+  assert.equal(undone.board[2], 'X');
   assert.equal(undone.board[1], null);
   assert.deepEqual(undone.xQueue, [0, 2, 7]);
   assert.equal(undone.turn, 'X');
@@ -141,38 +158,50 @@ test('expert AI varies optimal openings dynamically rather than repeating one ca
   assert.ok(seenOpenings.size >= 4);
 });
 
-test('infinity3 AI accounts for expiring pieces when taking wins and blocking threats', () => {
+test('infinity3 AI and hints select valid (index, removeIndex) pairs across all difficulties', () => {
   let state = createInitialXOBoard('infinity3');
-  // Sequence ending with O about to expire at cell 0, while O has solid pieces at 4 and 8
-  // Placing O at 2 would complete 2-4-6? Wait: let's build explicit queue state cleanly via moves:
   state = applyXOMove(state, 0); // X1
-  state = applyXOMove(state, 4); // O1 (oldest O)
+  state = applyXOMove(state, 4); // O1
   state = applyXOMove(state, 1); // X2
   state = applyXOMove(state, 3); // O2
-  state = applyXOMove(state, 6); // X3 -> X queue [0, 1, 6], X has 0,1 (not expiring 6, wait 0 expires on X4!)
-  state = applyXOMove(state, 8); // O3 -> O queue [4, 3, 8]
-  // Now X plays at 7 -> X1(0) disappears! X queue becomes [1, 6, 7]
-  state = applyXOMove(state, 7);
-  // Now O plays: O has [4, 3, 8], oldest O is 4 (center!). On O's move, 4 disappears, so O at 5 would NOT win 3-4-5!
-  // Instead, cell 2 is empty and O at 4 vanishes, wait let's check O's choice is valid and fast
-  const move = chooseAIMove(state, 'expert', () => 0);
-  assert.notEqual(move, null);
-  assert.equal(state.board[move!], null);
+  state = applyXOMove(state, 6); // X3 -> X=[0, 1, 6]
+  state = applyXOMove(state, 8); // O3 -> O=[4, 3, 8]
+  state = applyXOMove(state, 7, 0); // X4 removes 0 -> X=[1, 6, 7]
+  assert.equal(state.turn, 'O');
 
-  // Explicit 1-move win in infinity3 that does NOT rely on expiring piece:
-  // X has [0, 3, 7], O has [1, 2, 5]; O expires 1, solid [2, 5].
-  // O places 8 -> completes 2-5-8 vertical right column even after 1 vanishes!
+  for (const diff of ['easy', 'medium', 'expert'] as const) {
+    const action = chooseAIMoveAction(state, diff, () => 0);
+    assert.notEqual(action, null);
+    assert.equal(state.board[action!.index], null);
+    assert.ok(typeof action!.removeIndex === 'number');
+    assert.equal(state.board[action!.removeIndex!], 'O');
+    const after = applyXOAction(state, action!);
+    assert.notEqual(after, state);
+  }
+
+  const hint = getBestHintAction(state);
+  assert.notEqual(hint, null);
+  assert.equal(state.board[hint!.index], null);
+  assert.ok(typeof hint!.removeIndex === 'number');
+  assert.equal(state.board[hint!.removeIndex!], 'O');
+
+  // Explicit 1-move win in infinity3:
+  // O has [1, 2, 5]; O can move piece 1 to cell 8 to complete 2-5-8!
   let infWin = createInitialXOBoard('infinity3');
   infWin = applyXOMove(infWin, 0); // X1
-  infWin = applyXOMove(infWin, 1); // O1 (will expire on O's 4th move)
+  infWin = applyXOMove(infWin, 1); // O1
   infWin = applyXOMove(infWin, 3); // X2
   infWin = applyXOMove(infWin, 2); // O2
   infWin = applyXOMove(infWin, 7); // X3
-  infWin = applyXOMove(infWin, 5); // O3 -> O queue [1,2,5]
-  infWin = applyXOMove(infWin, 4); // X4 -> X1(0) expires, X=[3,7,4]
+  infWin = applyXOMove(infWin, 5); // O3 -> O=[1, 2, 5]
+  infWin = applyXOMove(infWin, 4, 0); // X4 removes 0 -> X=[3, 7, 4]
   assert.equal(infWin.turn, 'O');
-  const winMove = chooseAIMove(infWin, 'expert', () => 0);
-  assert.equal(winMove, 8, 'Infinity3 AI must take immediate solid win at 8 even while cell 1 expires');
+
+  const winAction = chooseAIMoveAction(infWin, 'expert', () => 0);
+  assert.notEqual(winAction, null);
+  assert.equal(winAction!.index, 8);
+  assert.equal(winAction!.removeIndex, 1);
+  assert.equal(applyXOAction(infWin, winAction!).winner, 'O');
 });
 
 test('classic4 expert AI blocks 4-in-a-row threat and responds quickly on 4x4 boards', () => {
