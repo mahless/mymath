@@ -11,7 +11,7 @@ import {
   Users,
   WifiOff,
 } from 'lucide-react';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { formatDuration } from '../engine/scoring';
 import type { XOBoardState, XOGameConfig, XOMark, XOScoreboard } from '../engine/types';
 import {
@@ -79,6 +79,19 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
   const seriesMeta = XO_SERIES_META[config.seriesFormat];
   const targetWins = getSeriesTargetWins(config.seriesFormat);
   const seriesWinner = getSeriesWinner(scoreboard, config.seriesFormat);
+  const [showSeriesModal, setShowSeriesModal] = useState(false);
+
+  useEffect(() => {
+    if (seriesWinner === null) {
+      setShowSeriesModal(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShowSeriesModal(true);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [seriesWinner, scoreboard.roundNumber]);
+
   const customName = playerName?.trim() || '';
 
   const mustSelectPiece = needsPieceSelectionToMove(game);
@@ -304,11 +317,13 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                 data-testid="xo-helper-text"
                 className="mt-3 text-center text-[13px] leading-relaxed text-slate-500 dark:text-slate-400 sm:text-xs"
               >
-                {config.variant === 'infinity3' && isHumanTurn && mustSelectPiece
-                  ? selectedPieceIndex === null
-                    ? 'اختر إحدى قطعك الثلاث (بإطار أصفر) ثم اضغط على مربع فارغ لنقلها'
-                    : 'الآن اضغط على مربع فارغ لنقل القطعة المحددة بالإطار الأصفر'
-                  : variantMeta.subtitleAr}
+                {seriesWinner !== null && !showSeriesModal
+                  ? 'يمكنك مشاهدة الحركة الأخيرة قبل ظهور نافذة النتيجة'
+                  : config.variant === 'infinity3' && isHumanTurn && mustSelectPiece
+                    ? selectedPieceIndex === null
+                      ? 'اختر إحدى قطعك الثلاث (بإطار أصفر) ثم اضغط على مربع فارغ لنقلها'
+                      : 'الآن اضغط على مربع فارغ لنقل القطعة المحددة بالإطار الأصفر'
+                    : variantMeta.subtitleAr}
               </p>
 
               {game.winner !== null && !seriesWinner && (
@@ -468,7 +483,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
       )}
 
       {/* Series Complete Overlay Modal */}
-      {seriesWinner !== null && (
+      {seriesWinner !== null && showSeriesModal && gameStatus !== 'paused' && (
         <div
           role="dialog"
           aria-modal="true"
