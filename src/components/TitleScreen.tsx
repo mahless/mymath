@@ -355,11 +355,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 )}
               </div>
 
-              <h2 className="mt-1 text-base font-bold text-slate-900 dark:text-slate-100 sm:text-lg">
-                التمرين اليومي الشامل
-              </h2>
-
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-slate-600 dark:text-slate-400 sm:text-[13px]">
                 {DAILY_WORKOUT_STAGES.map((st, i) => {
                   const done = dailyWorkoutMeta.session?.completedStages.some(
                     (cs) => cs.stage === st.stage
@@ -372,11 +368,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                         </span>
                       )}
                       <span
-                        className={`inline-flex items-center gap-1 ${
+                        className={`inline-flex items-center gap-0.5 ${
                           done ? 'font-semibold text-teal-700 dark:text-teal-300' : ''
                         }`}
                       >
-                        {done && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {done && <Check className="h-3 w-3" aria-hidden="true" />}
                         <span className="font-num">{st.stage}.</span>
                         <span>{st.shortLabelAr}</span>
                       </span>
