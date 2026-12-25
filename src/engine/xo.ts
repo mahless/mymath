@@ -28,7 +28,7 @@ export const XO_VARIANT_META: Record<
     labelAr: 'لا نهائي 3×3',
     size: 3,
     winLength: 3,
-    subtitleAr: 'حد أقصى 3 قطع لكل لاعب · أقدم قطعة تختفي مع الرابعة (بدون تعادل)',
+    subtitleAr: 'حد أقصى 3 قطع لكل لاعب · اختر إحدى قطعك لنقلها لمربع فارغ (بدون تعادل)',
   },
   classic4: {
     labelAr: 'استراتيجي 4×4',

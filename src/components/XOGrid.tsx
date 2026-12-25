@@ -19,7 +19,7 @@ const MarkIcon: React.FC<{ mark: XOMark; size: 3 | 4; faded?: boolean }> = ({
   faded = false,
 }) => {
   const dimClass =
-    size === 3 ? 'h-11 w-11 sm:h-14 sm:w-14' : 'h-8 w-8 sm:h-10 sm:w-10';
+    size === 3 ? 'h-12 w-12 sm:h-16 sm:w-16' : 'h-9 w-9 sm:h-11 sm:w-11';
 
   if (mark === 'X') {
     return (
@@ -78,23 +78,22 @@ export const XOGrid: React.FC<XOGridProps> = ({
   const justRemovedMark = lastMoveEntry?.mark ?? null;
 
   const containerMaxWidth =
-    game.size === 3 ? 'max-w-[310px] sm:max-w-[360px]' : 'max-w-[340px] sm:max-w-[400px]';
+    game.size === 3 ? 'max-w-[360px] sm:max-w-[440px]' : 'max-w-[380px] sm:max-w-[460px]';
   const tileRadius = game.size === 3 ? 'rounded-2xl' : 'rounded-xl sm:rounded-2xl';
 
   return (
-    <div className="flex w-full items-center justify-center py-1">
-      <div
-        dir="ltr"
-        data-testid="xo-grid"
-        data-size={game.size}
-        data-variant={game.variant}
-        className={`grid w-full select-none rounded-3xl bg-slate-100/85 dark:bg-slate-800/50 ${containerMaxWidth} ${
-          game.size === 3 ? 'gap-2.5 p-2.5 sm:gap-3 sm:p-3.5' : 'gap-2 p-2 sm:gap-2.5 sm:p-3'
-        }`}
-        style={{
-          gridTemplateColumns: `repeat(${game.size}, minmax(0, 1fr))`,
-        }}
-      >
+    <div
+      dir="ltr"
+      data-testid="xo-grid"
+      data-size={game.size}
+      data-variant={game.variant}
+      className={`mx-auto grid w-full select-none ${containerMaxWidth} ${
+        game.size === 3 ? 'gap-2.5 sm:gap-3.5' : 'gap-2 sm:gap-2.5'
+      }`}
+      style={{
+        gridTemplateColumns: `repeat(${game.size}, minmax(0, 1fr))`,
+      }}
+    >
         {game.board.map((cell, idx) => {
           const row = Math.floor(idx / game.size) + 1;
           const col = (idx % game.size) + 1;
@@ -160,10 +159,10 @@ export const XOGrid: React.FC<XOGridProps> = ({
               'bg-amber-50/70 text-amber-600 border-2 border-amber-400 ring-2 ring-amber-400/25 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-400 ';
           } else if (canClickEmpty) {
             tileClasses +=
-              'bg-white border border-slate-200/95 shadow-2xs hover:border-indigo-300 hover:bg-indigo-50/35 active:scale-[0.97] dark:bg-slate-900 dark:border-slate-700 dark:hover:border-indigo-500 dark:hover:bg-indigo-950/30 ';
+              'bg-slate-50/75 border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/45 active:scale-[0.97] dark:bg-slate-800/50 dark:border-slate-700/90 dark:hover:border-indigo-500 dark:hover:bg-indigo-950/35 ';
           } else {
             tileClasses +=
-              'bg-white/85 border border-slate-200/80 dark:bg-slate-900/85 dark:border-slate-800 ';
+              'bg-slate-50/50 border border-slate-200/80 dark:bg-slate-800/35 dark:border-slate-700/70 ';
           }
 
           if (isSelected && !isWinning && !isPieceSelected) {
@@ -256,8 +255,7 @@ export const XOGrid: React.FC<XOGridProps> = ({
               )}
             </button>
           );
-        })}
-      </div>
+      })}
     </div>
   );
 };

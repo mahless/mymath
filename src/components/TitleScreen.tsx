@@ -497,7 +497,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {/* Primary Setup & Start Column */}
           <section
             aria-label="إعداد اللغز الجديد"
-            className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-7 lg:col-span-7"
+            className={`rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-7 ${
+              savedGame ? 'lg:col-span-7' : 'mx-auto w-full max-w-2xl lg:col-span-12'
+            }`}
           >
             <div className="mb-5">
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -619,10 +621,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </section>
 
-          {/* Secondary Column: Resume + Daily Challenge + How to Play */}
-          <aside className="space-y-4 lg:col-span-5">
-            {/* Resume In-Progress Puzzle */}
-            {savedGame && (
+          {/* Secondary Column: Resume In-Progress Puzzle */}
+          {savedGame && (
+            <aside className="space-y-4 lg:col-span-5">
               <div
                 data-testid="resume-card"
                 className="rounded-3xl border border-indigo-200 bg-indigo-50/60 p-5 dark:border-indigo-800/60 dark:bg-indigo-950/30"
@@ -660,35 +661,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <span>استكمال اللغز</span>
                 </button>
               </div>
-            )}
-
-            {/* Minimal Visual Rule Primer */}
-            <div className="rounded-3xl border border-slate-200/80 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/60">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                طريقة التفكير في الشبكة
-              </h3>
-              <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                <li>
-                  • كل ثلاث خانات متصلة أفقيًا (من اليسار لليمين) أو رأسيًا (من الأعلى للأسفل)
-                  تمثل عملية واحدة: رقم أول، رقم ثانٍ، ثم الناتج.
-                </li>
-                <li>
-                  • السهم الصغير يوضح الانتقال نحو خانة الناتج، والأرقام المشتركة تربط المعادلات
-                  الأفقية بالرأسية.
-                </li>
-                <li>
-                  • كل لغز له حل وحيد ولا يتكرر أبدًا مع الألغاز المحفوظة في سجلك الشخصي.
-                </li>
-              </ul>
-            </div>
-          </aside>
+            </aside>
+          )}
         </main>
         ) : activeTab === 'sudoku' ? (
         <main className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Primary Sudoku Setup Column */}
           <section
             aria-label="إعداد لغز سودوكو الجديد"
-            className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-7 lg:col-span-7"
+            className={`rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-7 ${
+              savedSudoku ? 'lg:col-span-7' : 'mx-auto w-full max-w-2xl lg:col-span-12'
+            }`}
           >
             <div className="mb-5">
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -788,9 +771,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </section>
 
-          {/* Secondary Column: Resume Saved Sudoku + Rules */}
-          <aside className="space-y-4 lg:col-span-5">
-            {savedSudoku && (
+          {/* Secondary Column: Resume Saved Sudoku */}
+          {savedSudoku && (
+            <aside className="space-y-4 lg:col-span-5">
               <div
                 data-testid="resume-sudoku-card"
                 className="rounded-3xl border border-indigo-200 bg-indigo-50/60 p-5 dark:border-indigo-800/60 dark:bg-indigo-950/30"
@@ -833,33 +816,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <span>استكمال السودوكو</span>
                 </button>
               </div>
-            )}
-
-            <div className="rounded-3xl border border-slate-200/80 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/60">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                طريقة اللعب في سودوكو
-              </h3>
-              <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                <li>
-                  • املأ الخانات الفارغة بالأرقام من 1 إلى {sudokuCfg.size} دون تكرار في أي صف أو
-                  عمود أو مربع فرعي.
-                </li>
-                <li>
-                  • عند اكتمال أي صف أو عمود بشكل صحيح تتحول خاناته إلى اللون الأخضر الخفيف تلقائيًا.
-                </li>
-                <li>
-                  • لديك ثلاثة قلوب في كل لغز، وتنتهي الجولة بعد ثلاثة أخطاء.
-                </li>
-              </ul>
-            </div>
-          </aside>
+            </aside>
+          )}
         </main>
         ) : activeTab === 'xo' ? (
         <main className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Primary X.O Setup Column */}
           <section
             aria-label="إعداد لعبة X.O"
-            className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-7 lg:col-span-7"
+            className={`rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-7 ${
+              savedXO ? 'lg:col-span-7' : 'mx-auto w-full max-w-2xl lg:col-span-12'
+            }`}
           >
             <div className="mb-5">
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -1054,9 +1021,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </section>
 
-          {/* Secondary Column: Resume Saved X.O + Guide */}
-          <aside className="space-y-4 lg:col-span-5">
-            {savedXO && (
+          {/* Secondary Column: Resume Saved X.O */}
+          {savedXO && (
+            <aside className="space-y-4 lg:col-span-5">
               <div
                 data-testid="resume-xo-card"
                 className="rounded-3xl border border-indigo-200 bg-indigo-50/60 p-5 dark:border-indigo-800/60 dark:bg-indigo-950/30"
@@ -1096,33 +1063,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <span>استكمال المباراة</span>
                 </button>
               </div>
-            )}
-
-            <div className="rounded-3xl border border-slate-200/80 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/60">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                مميزات لعبة X.O
-              </h3>
-              <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                <li>
-                  • وضع <strong>لا نهائي 3×3</strong> يمنع التعادل نهائيًا عبر اختيار إحدى قطعك الثلاث
-                  لنقلها إلى مربع فارغ.
-                </li>
-                <li>
-                  • وضع <strong>استراتيجي 4×4</strong> يرفع التحدي لتكوين 4 رموز متتالية.
-                </li>
-                <li>
-                  • ميزة الاقتراح الذكي والتراجع الفوري، مع تمييز خط الفوز باللون الأخضر الخفيف.
-                </li>
-              </ul>
-            </div>
-          </aside>
+            </aside>
+          )}
         </main>
         ) : (
         <main className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Primary Arabic Crossword Setup Column */}
           <section
             aria-label="إعداد شبكة الكلمات المتقاطعة"
-            className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-7 lg:col-span-7"
+            className={`rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-7 ${
+              savedCrossword ? 'lg:col-span-7' : 'mx-auto w-full max-w-2xl lg:col-span-12'
+            }`}
           >
             <div className="mb-5">
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -1238,9 +1189,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </section>
 
-          {/* Secondary Column: Resume Saved Crossword + Daily Crossword Challenge + Guide */}
-          <aside className="space-y-4 lg:col-span-5">
-            {savedCrossword && (
+          {/* Secondary Column: Resume Saved Crossword */}
+          {savedCrossword && (
+            <aside className="space-y-4 lg:col-span-5">
               <div
                 data-testid="resume-crossword-card"
                 className="rounded-3xl border border-indigo-200 bg-indigo-50/60 p-5 dark:border-indigo-800/60 dark:bg-indigo-950/30"
@@ -1283,28 +1234,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <span>استكمال الشبكة</span>
                 </button>
               </div>
-            )}
-
-            <div className="rounded-3xl border border-slate-200/80 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/60">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                طريقة اللعب في الكلمات المتقاطعة
-              </h3>
-              <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                <li>
-                  • اضغط على أي خانة بيضاء أو اختر السؤال من القائمة ليتم تمييز حروف الكلمة كاملة.
-                </li>
-                <li>
-                  • انقر مرة أخرى على خانة التقاطع أو زر «تبديل» للتغيير بين الاتجاه الأفقي والرأسي.
-                </li>
-                <li>
-                  • تُوحّد لوحة المفاتيح الحروف المتشابهة (ا/أ/إ/آ، ه/ة، ي/ى، ء/ئ/ؤ) وتكتبها تلقائيًا بشكلها الصحيح.
-                </li>
-                <li>
-                  • جميع المفردات عربية فصحى ومضبوطة، مع حفظ بصمة كل شبكة محليًا لمنع التكرار.
-                </li>
-              </ul>
-            </div>
-          </aside>
+            </aside>
+          )}
         </main>
         )}
       </div>

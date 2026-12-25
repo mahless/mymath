@@ -261,7 +261,7 @@ export const CrosswordPlayView: React.FC<CrosswordPlayViewProps> = ({
             data-testid="puzzle-board-frame"
             className="rounded-3xl bg-gradient-to-br from-indigo-500 via-sky-400 to-teal-400 p-[1px] shadow-[0_0_20px_rgba(79,70,229,0.22),0_0_8px_rgba(20,184,166,0.16)] dark:from-indigo-400 dark:via-sky-400 dark:to-teal-300 dark:shadow-[0_0_24px_rgba(99,102,241,0.35),0_0_12px_rgba(45,212,191,0.24)] lg:col-span-7"
           >
-            <div className="relative flex h-full flex-col items-center gap-2.5 rounded-[23px] bg-white px-2.5 py-2.5 dark:bg-slate-900 sm:gap-3.5 sm:p-5">
+            <div className="relative flex h-full flex-col items-center gap-3 rounded-[23px] bg-white p-3 dark:bg-slate-900 sm:gap-3.5 sm:p-5">
               {/* Active Clue Banner directly above board */}
               {activeWord && (() => {
                 const canToggleAtCell = Boolean(

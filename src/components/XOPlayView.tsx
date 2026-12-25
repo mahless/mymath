@@ -128,7 +128,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
       return (
         <div
           data-testid="xo-status-banner"
-          className="mb-2 flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 sm:text-sm"
+          className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 sm:text-sm"
         >
           <span>تعادل عادل في هذه الجولة</span>
         </div>
@@ -149,7 +149,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
       return (
         <div
           data-testid="xo-status-banner"
-          className={`mb-2 flex items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold sm:text-sm ${
+          className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold sm:text-sm ${
             playerWon
               ? 'border-emerald-300 bg-emerald-50/90 text-emerald-800 dark:border-emerald-700/70 dark:bg-emerald-950/60 dark:text-emerald-200'
               : 'border-rose-300 bg-rose-50/90 text-rose-800 dark:border-rose-700/70 dark:bg-rose-950/60 dark:text-rose-200'
@@ -165,7 +165,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
       return (
         <div
           data-testid="xo-status-banner"
-          className="mb-2 flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 sm:text-sm"
+          className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 sm:text-sm"
         >
           <Bot className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
           <span>دور الذكاء الاصطناعي ({aiMark})...</span>
@@ -183,7 +183,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
     return (
       <div
         data-testid="xo-status-banner"
-        className={`mb-2 flex items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold sm:text-sm ${
+        className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold sm:text-sm ${
           game.turn === 'X'
             ? 'border-indigo-200 bg-indigo-50/80 text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300'
             : 'border-rose-200 bg-rose-50/80 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300'
@@ -298,9 +298,7 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
             data-testid="puzzle-board-frame"
             className="rounded-3xl bg-gradient-to-br from-indigo-500 via-sky-400 to-teal-400 p-[1px] shadow-[0_0_20px_rgba(79,70,229,0.22),0_0_8px_rgba(20,184,166,0.16)] dark:from-indigo-400 dark:via-sky-400 dark:to-teal-300 dark:shadow-[0_0_24px_rgba(99,102,241,0.35),0_0_12px_rgba(45,212,191,0.24)] lg:col-span-7"
           >
-            <div className="relative flex flex-col items-center rounded-[23px] bg-white px-3 py-3.5 dark:bg-slate-900 sm:p-6">
-              {renderTurnBanner()}
-
+            <div className="relative flex flex-col items-center gap-3 rounded-[23px] bg-white p-3.5 dark:bg-slate-900 sm:p-5">
               <XOGrid
                 game={game}
                 expiringCellIndex={null}
@@ -313,9 +311,11 @@ export const XOPlayView: React.FC<XOPlayViewProps> = ({
                 onSelectCell={onSelectCell}
               />
 
+              {renderTurnBanner()}
+
               <p
                 data-testid="xo-helper-text"
-                className="mt-3 text-center text-[13px] leading-relaxed text-slate-500 dark:text-slate-400 sm:text-xs"
+                className="text-center text-[13px] leading-relaxed text-slate-500 dark:text-slate-400 sm:text-xs"
               >
                 {seriesWinner !== null && !showSeriesModal
                   ? 'يمكنك مشاهدة الحركة الأخيرة قبل ظهور نافذة النتيجة'
