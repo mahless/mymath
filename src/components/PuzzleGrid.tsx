@@ -48,11 +48,11 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
     return set;
   }, [puzzle, activeEquationIds]);
 
-  // Responsive tile sizing so 3..7 columns fit comfortably on mobile (390px) and desktop without scrolling
+  // Responsive tile sizing with comfortable gaps so connector bars & arrows stay strictly between squares
   const maxDim = Math.max(puzzle.cols, puzzle.rows);
   const cellSizePx =
-    maxDim <= 3 ? 64 : maxDim === 4 ? 54 : maxDim === 5 ? 48 : maxDim === 6 ? 44 : 40;
-  const gapPx = maxDim <= 3 ? 14 : maxDim === 4 ? 12 : maxDim === 5 ? 10 : maxDim === 6 ? 8 : 7;
+    maxDim <= 3 ? 64 : maxDim === 4 ? 54 : maxDim === 5 ? 48 : maxDim === 6 ? 42 : 37;
+  const gapPx = maxDim <= 3 ? 18 : maxDim === 4 ? 16 : maxDim === 5 ? 15 : maxDim === 6 ? 13 : 11;
 
   const gridWidth = puzzle.cols * cellSizePx + (puzzle.cols - 1) * gapPx;
   const gridHeight = puzzle.rows * cellSizePx + (puzzle.rows - 1) * gapPx;
@@ -77,9 +77,9 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
           maxWidth: '100%',
         }}
       >
-        {/* Geometric Equation Tracks (No operator signs inside grid!) */}
+        {/* Geometric Equation Tracks strictly BETWEEN squares (never behind tiles) */}
         <svg
-          className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          className="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible"
           viewBox={`0 0 ${gridWidth} ${gridHeight}`}
           aria-hidden="true"
         >
@@ -92,50 +92,90 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
             const isSolved = instantVerify && eqStatus?.isComplete && eqStatus.isValid;
             const isWrong = instantVerify && eqStatus?.isComplete && !eqStatus.isValid;
 
-            // Midpoint between operand 2 and result to render a subtle geometric directional cue
-            const midX = (p1.x + p2.x) / 2;
-            const midY = (p1.y + p2.y) / 2;
+            const half = cellSizePx / 2;
+            const lineWidth = isActive ? 4.5 : 3;
+            const arrowHalf = maxDim >= 6 ? 4.2 : 5;
+            const arrowLen = Math.min(8, Math.max(5.5, gapPx * 0.54));
 
-            let strokeColor = 'rgba(148, 163, 184, 0.35)';
-            if (isWrong) strokeColor = 'rgba(239, 68, 68, 0.65)';
-            else if (isSolved) strokeColor = 'rgba(16, 185, 129, 0.72)';
+            let colorClass = 'text-[#64748B]/75 dark:text-[#9EB0CE]/75';
+            if (isWrong) colorClass = 'text-rose-500 dark:text-rose-400';
+            else if (isSolved) colorClass = 'text-[#14B8A6] dark:text-[#2DD4BF]';
             else if (isActive) {
-              strokeColor =
-                eq.axis === 'H' ? 'rgba(79, 70, 229, 0.65)' : 'rgba(14, 165, 233, 0.65)';
+              colorClass =
+                eq.axis === 'H'
+                  ? 'text-[#3B5BDB] dark:text-[#748FFC]'
+                  : 'text-[#0D9488] dark:text-[#2DD4BF]';
             }
 
+            if (eq.axis === 'H') {
+              const s1x1 = p0.x + half + 1;
+              const s1x2 = p1.x - half - 1;
+              const s2x1 = p1.x + half + 1;
+              const gapEnd = p2.x - half - 1;
+              const tipX = gapEnd;
+              const baseX = Math.max(s2x1 + 1.5, tipX - arrowLen);
+              const midY = p0.y;
+
+              return (
+                <g key={eq.id} className={`${colorClass} transition-colors duration-150`}>
+                  <line
+                    x1={s1x1}
+                    y1={midY}
+                    x2={s1x2}
+                    y2={midY}
+                    stroke="currentColor"
+                    strokeWidth={lineWidth}
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={s2x1}
+                    y1={midY}
+                    x2={baseX + 0.5}
+                    y2={midY}
+                    stroke="currentColor"
+                    strokeWidth={lineWidth}
+                    strokeLinecap="round"
+                  />
+                  <polygon
+                    points={`${tipX},${midY} ${baseX},${midY - arrowHalf} ${baseX},${midY + arrowHalf}`}
+                    fill="currentColor"
+                  />
+                </g>
+              );
+            }
+
+            const s1y1 = p0.y + half + 1;
+            const s1y2 = p1.y - half - 1;
+            const s2y1 = p1.y + half + 1;
+            const gapEnd = p2.y - half - 1;
+            const tipY = gapEnd;
+            const baseY = Math.max(s2y1 + 1.5, tipY - arrowLen);
+            const midX = p0.x;
+
             return (
-              <g key={eq.id}>
+              <g key={eq.id} className={`${colorClass} transition-colors duration-150`}>
                 <line
-                  x1={p0.x}
-                  y1={p0.y}
-                  x2={p2.x}
-                  y2={p2.y}
-                  stroke={strokeColor}
-                  strokeWidth={isActive ? 8 : 5}
+                  x1={midX}
+                  y1={s1y1}
+                  x2={midX}
+                  y2={s1y2}
+                  stroke="currentColor"
+                  strokeWidth={lineWidth}
                   strokeLinecap="round"
-                  className="transition-all duration-150"
                 />
-                {/* Subtle directional step chevron between 2nd operand and result (never +, -, *, /) */}
-                {eq.axis === 'H' ? (
-                  <path
-                    d={`M ${midX - 2.5} ${midY - 3.5} L ${midX + 2.5} ${midY} L ${midX - 2.5} ${midY + 3.5}`}
-                    fill="none"
-                    stroke={isActive ? '#FFFFFF' : 'rgba(71, 85, 105, 0.85)'}
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                ) : (
-                  <path
-                    d={`M ${midX - 3.5} ${midY - 2.5} L ${midX} ${midY + 2.5} L ${midX + 3.5} ${midY - 2.5}`}
-                    fill="none"
-                    stroke={isActive ? '#FFFFFF' : 'rgba(71, 85, 105, 0.85)'}
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                )}
+                <line
+                  x1={midX}
+                  y1={s2y1}
+                  x2={midX}
+                  y2={baseY + 0.5}
+                  stroke="currentColor"
+                  strokeWidth={lineWidth}
+                  strokeLinecap="round"
+                />
+                <polygon
+                  points={`${midX},${tipY} ${midX - arrowHalf},${baseY} ${midX + arrowHalf},${baseY}`}
+                  fill="currentColor"
+                />
               </g>
             );
           })}
@@ -167,43 +207,43 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
 
             const tileRadiusClass = maxDim >= 7 ? 'rounded-xl' : 'rounded-2xl';
             let tileClasses =
-              `absolute flex flex-col items-center justify-center ${tileRadiusClass} font-num font-bold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 `;
+              `gtile absolute z-[1] flex flex-col items-center justify-center ${tileRadiusClass} font-num font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B5BDB] `;
 
             if (cell.given) {
               if (isRelated) {
                 tileClasses +=
-                  'bg-indigo-100 text-slate-800 border border-indigo-300 dark:bg-indigo-950 dark:text-slate-100 dark:border-indigo-700 ';
+                  'bg-[#EEF2FF] text-[#1E293B] border-2 border-[#3B5BDB]/55 shadow-[0_3px_0_rgba(59,91,219,0.2)] dark:bg-[#223354] dark:text-slate-100 dark:border-[#5C7CFA]/65 dark:shadow-[0_3px_0_#0A101E] ';
               } else {
                 tileClasses +=
-                  'bg-slate-100 text-slate-800 border border-slate-300/80 dark:bg-[#182235] dark:text-slate-100 dark:border-slate-700 ';
+                  'bg-[#EFF3F8] text-[#1E293B] border-2 border-[#CBD5E1] shadow-[0_3px_0_#CBD5E1] dark:bg-[#1E2B45] dark:text-slate-100 dark:border-[#3E537C] dark:shadow-[0_3px_0_#0A101E] ';
               }
               if (isSelected) {
-                tileClasses += 'ring-2 ring-indigo-500 dark:ring-indigo-400 scale-[1.03] z-10 ';
+                tileClasses += 'ring-2 ring-[#3B5BDB] dark:ring-[#5C7CFA] scale-[1.04] z-10 ';
               }
             } else {
               if (hasError) {
                 tileClasses +=
-                  'animate-shake bg-rose-50 text-rose-700 border-2 border-rose-400 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-500 ';
+                  'animate-shake bg-rose-50 text-rose-700 border-2 border-rose-500 shadow-[0_3px_0_rgba(225,29,72,0.3)] dark:bg-rose-950 dark:text-rose-200 dark:border-rose-400 ';
               } else if (isCellCorrect) {
                 tileClasses +=
-                  'animate-cell-pop bg-emerald-100 text-emerald-800 border-2 border-emerald-500 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-500 ';
+                  'animate-cell-pop bg-[#E6FAF7] text-[#0F766E] border-2 border-[#14B8A6] shadow-[0_3px_0_#0F766E] dark:bg-[#113A3B] dark:text-[#5EEAD4] dark:border-[#2DD4BF] dark:shadow-[0_3px_0_#0A101E] ';
                 if (isSelected) {
-                  tileClasses += 'ring-2 ring-emerald-500/40 scale-[1.05] z-20 ';
+                  tileClasses += 'ring-2 ring-[#14B8A6]/50 scale-[1.05] z-20 ';
                 }
               } else if (isSelected) {
                 tileClasses +=
-                  'bg-white text-indigo-700 border-2 border-indigo-600 shadow-md shadow-indigo-500/15 scale-[1.05] z-20 dark:bg-slate-900 dark:text-indigo-300 dark:border-indigo-400 ';
+                  'bg-white text-[#3B5BDB] border-[2.5px] border-[#3B5BDB] shadow-[0_4px_0_#1E328A] scale-[1.06] z-20 dark:bg-[#172136] dark:text-[#93A8FF] dark:border-[#5C7CFA] dark:shadow-[0_4px_0_#0A101E] ';
               } else if (isRelated) {
                 tileClasses +=
-                  'bg-indigo-50 text-slate-900 border border-indigo-300 dark:bg-indigo-950 dark:text-slate-100 dark:border-indigo-700 ';
+                  'bg-[#EEF2FF] text-[#1E293B] border-2 border-[#3B5BDB]/50 shadow-[0_3px_0_rgba(59,91,219,0.2)] dark:bg-[#1E2D4D] dark:text-slate-100 dark:border-[#5C7CFA]/50 dark:shadow-[0_3px_0_#0A101E] ';
               } else {
                 tileClasses +=
-                  'bg-white text-slate-900 border border-slate-200 shadow-xs hover:border-indigo-300 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-700 dark:hover:border-indigo-500 ';
+                  'bg-white text-[#1E293B] border-2 border-[#CBD5E1] shadow-[0_3px_0_var(--game-btn-ledge)] hover:border-[#3B5BDB]/60 dark:bg-[#172136] dark:text-slate-100 dark:border-[#2C3D5E] dark:hover:border-[#5C7CFA] ';
               }
             }
 
             if (isHinted && !cell.given) {
-              tileClasses += 'ring-1 ring-amber-400/80 ';
+              tileClasses += 'ring-2 ring-[#F59E0B] ';
             }
 
             const fontSizeClass =
@@ -251,9 +291,9 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
                     aria-hidden="true"
                     className={`absolute ${dotPositionClass} rounded-full ${
                       cell.given
-                        ? 'bg-slate-400/70 dark:bg-slate-500/70'
+                        ? 'bg-slate-400/80 dark:bg-slate-500/80'
                         : isSelected
-                          ? 'bg-indigo-500 dark:bg-indigo-400'
+                          ? 'bg-[#3B5BDB] dark:bg-[#748FFC]'
                           : 'bg-slate-300 dark:bg-slate-600'
                     }`}
                   />
@@ -261,7 +301,7 @@ export const PuzzleGrid: React.FC<PuzzleGridProps> = ({
                 {isHinted && !cell.given && (
                   <span
                     aria-hidden="true"
-                    className={`absolute ${hintPositionClass} rounded-full bg-amber-500`}
+                    className={`absolute ${hintPositionClass} rounded-full bg-[#F59E0B]`}
                   />
                 )}
               </button>

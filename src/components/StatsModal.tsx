@@ -67,13 +67,13 @@ interface StatsModalProps {
 
 type StatsGameFilter = 'all' | GameMode;
 
-const GAME_TABS: { id: StatsGameFilter; label: string }[] = [
-  { id: 'all', label: 'الكل' },
-  { id: 'daily_workout', label: 'التمرين اليومي' },
-  { id: 'mathcross', label: 'ألغاز حسابيه' },
-  { id: 'sudoku', label: 'سودوكو' },
-  { id: 'xo', label: 'X.O' },
-  { id: 'crossword', label: 'كلمات متقاطعة' },
+const GAME_TABS: { id: StatsGameFilter; label: string; activeCls: string }[] = [
+  { id: 'all', label: 'الكل', activeCls: 'gbtn-navy' },
+  { id: 'daily_workout', label: 'التمرين اليومي', activeCls: 'gbtn-amber' },
+  { id: 'mathcross', label: 'ألغاز حسابيه', activeCls: 'gbtn-blue' },
+  { id: 'sudoku', label: 'سودوكو', activeCls: 'gbtn-teal' },
+  { id: 'xo', label: 'X.O', activeCls: 'gbtn-navy' },
+  { id: 'crossword', label: 'كلمات متقاطعة', activeCls: 'gbtn-amber' },
 ];
 
 function getResultMode(res: CompletedGameResult): GameMode {
@@ -90,7 +90,7 @@ function getResultMode(res: CompletedGameResult): GameMode {
 
 function renderBadgeIcon(iconKey: AchievementIconKey, unlocked: boolean) {
   const cls = `h-4 w-4 shrink-0 ${
-    unlocked ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+    unlocked ? 'text-[#B45309] dark:text-[#FBBF24]' : 'text-[#64748B] dark:text-[#64748B]'
   }`;
   switch (iconKey) {
     case 'trophy':
@@ -343,15 +343,15 @@ export const StatsModal: React.FC<StatsModalProps> = ({
       aria-modal="true"
       aria-label="الإحصائيات"
       data-testid="stats-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0F172A]/68 px-4 pt-6 pb-8 sm:pt-10 sm:pb-10"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
+      <div className="gmodal flex max-h-[calc(100dvh-3.5rem)] w-full max-w-2xl flex-col overflow-hidden sm:max-h-[calc(100dvh-5rem)]">
+        <div className="flex items-center justify-between border-b-2 border-[#E2E8F0] px-5 py-4 dark:border-[#2C3D5E] sm:px-6">
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+            <h2 className="font-game text-lg font-extrabold text-[#1E293B] dark:text-white">
               الإحصائيات والنسخ الاحتياطي
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-num">
+            <p className="font-num text-[13px] font-medium text-[#52627A] dark:text-[#9EB0CE]">
               بيانات محفوظة محليًا · {seenRecords.length} ألغاز مشاهدة في السجل
             </p>
           </div>
@@ -359,19 +359,19 @@ export const StatsModal: React.FC<StatsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق الإحصائيات"
-            className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            className="gbtn gbtn-surface flex min-h-[42px] min-w-[42px] items-center justify-center rounded-2xl text-[#52627A] dark:text-[#9EB0CE]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-6">
+        <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
           {/* Per-Game Tabs + Player Filter */}
           <div className="space-y-3">
             <div
               role="tablist"
               aria-label="تصفية الإحصائيات حسب اللعبة"
-              className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800/80 sm:grid-cols-6"
+              className="grid grid-cols-3 gap-2 sm:grid-cols-6"
             >
               {GAME_TABS.map((tab) => {
                 const active = gameFilter === tab.id;
@@ -386,10 +386,10 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                       setGameFilter(tab.id);
                       setVisibleCount(5);
                     }}
-                    className={`min-h-[36px] rounded-xl px-2 py-1.5 text-[13px] font-semibold whitespace-nowrap transition sm:text-xs ${
+                    className={`gbtn min-h-[40px] rounded-2xl px-2 py-1.5 text-[12px] font-extrabold whitespace-nowrap sm:text-[13px] ${
                       active
-                        ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
-                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                        ? tab.activeCls
+                        : 'gbtn-surface text-[#52627A] dark:text-[#9EB0CE]'
                     }`}
                   >
                     {tab.label}
@@ -399,12 +399,12 @@ export const StatsModal: React.FC<StatsModalProps> = ({
             </div>
 
             {knownPlayers.length > 0 && (
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-800/50">
+              <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[#CBD5E1] bg-[#F4F7FC] px-3.5 py-2 dark:border-[#2C3D5E] dark:bg-[#1E2B45]">
                 <label
                   htmlFor="stats-player-filter"
-                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  className="flex items-center gap-1.5 font-game text-xs font-bold text-[#1E293B] dark:text-[#E2E8F0]"
                 >
-                  <User className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                  <User className="h-3.5 w-3.5 text-[#3B5BDB] dark:text-[#748FFC]" aria-hidden="true" />
                   <span>اللاعب:</span>
                 </label>
                 <select
@@ -415,7 +415,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                     setPlayerFilter(e.target.value);
                     setVisibleCount(5);
                   }}
-                  className="min-h-[36px] rounded-xl border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="min-h-[38px] rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-1 text-xs font-bold text-[#1E293B] outline-none focus:border-[#3B5BDB] dark:border-[#2C3D5E] dark:bg-[#172136] dark:text-white dark:focus:border-[#5C7CFA]"
                 >
                   <option value="all">جميع اللاعبين</option>
                   {knownPlayers.map((name) => (
@@ -430,61 +430,61 @@ export const StatsModal: React.FC<StatsModalProps> = ({
 
           {/* Summary Grid */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <p className="text-xs text-slate-500 dark:text-slate-400">الجولات الناجحة</p>
+            <div className="rounded-2xl border-2 border-[#CBD5E1] bg-[#F4F7FC] p-3.5 shadow-[0_3px_0_var(--game-card-ledge)] dark:border-[#2C3D5E] dark:bg-[#1E2B45]">
+              <p className="text-[12px] font-bold text-[#52627A] dark:text-[#9EB0CE]">الجولات الناجحة</p>
               <p
                 data-testid="stats-summary-completed"
-                className="mt-1 font-num text-xl font-bold text-slate-900 dark:text-slate-100"
+                className="mt-1 font-num text-xl font-extrabold text-[#1E293B] dark:text-white"
               >
                 {summary.winsCount}
                 {summary.totalCount > summary.winsCount && (
-                  <span className="mr-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">
+                  <span className="mr-1.5 text-xs font-semibold text-[#52627A] dark:text-[#9EB0CE]">
                     من {summary.totalCount}
                   </span>
                 )}
               </p>
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <p className="text-xs text-slate-500 dark:text-slate-400">نسبة الفوز</p>
+            <div className="rounded-2xl border-2 border-[#14B8A6]/45 bg-[#E6FAF7] p-3.5 shadow-[0_3px_0_rgba(15,118,110,0.18)] dark:border-[#2DD4BF]/40 dark:bg-[#14B8A6]/15">
+              <p className="text-[12px] font-bold text-[#0F766E] dark:text-[#5EEAD4]">نسبة الفوز</p>
               <p
                 data-testid="stats-summary-winrate"
-                className="mt-1 font-num text-xl font-bold text-emerald-600 dark:text-emerald-400"
+                className="mt-1 font-num text-xl font-extrabold text-[#0D9488] dark:text-[#2DD4BF]"
               >
                 {summary.winRate !== null ? `${summary.winRate}%` : '--'}
               </p>
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <p className="text-xs text-slate-500 dark:text-slate-400">متوسط الدقة</p>
-              <p className="mt-1 font-num text-xl font-bold text-indigo-600 dark:text-indigo-400">
+            <div className="rounded-2xl border-2 border-[#3B5BDB]/35 bg-[#EEF2FF] p-3.5 shadow-[0_3px_0_rgba(59,91,219,0.18)] dark:border-[#5C7CFA]/40 dark:bg-[#3B5BDB]/18">
+              <p className="text-[12px] font-bold text-[#2B44B0] dark:text-[#A5B4FC]">متوسط الدقة</p>
+              <p className="mt-1 font-num text-xl font-extrabold text-[#3B5BDB] dark:text-[#93C5FD]">
                 {summary.totalCount > 0 ? `${summary.avgAccuracy}%` : '--'}
               </p>
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <p className="text-xs text-slate-500 dark:text-slate-400">أفضل رقم شخصي</p>
+            <div className="rounded-2xl border-2 border-[#14B8A6]/45 bg-[#E6FAF7] p-3.5 shadow-[0_3px_0_rgba(15,118,110,0.18)] dark:border-[#2DD4BF]/40 dark:bg-[#14B8A6]/15">
+              <p className="text-[12px] font-bold text-[#0F766E] dark:text-[#5EEAD4]">أفضل رقم شخصي</p>
               <p
                 data-testid="stats-summary-bestscore"
-                className="mt-1 font-num text-xl font-bold text-teal-600 dark:text-teal-400"
+                className="mt-1 font-num text-xl font-extrabold text-[#0D9488] dark:text-[#2DD4BF]"
               >
                 {summary.bestScore}
               </p>
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <p className="text-xs text-slate-500 dark:text-slate-400">أسرع حل</p>
+            <div className="rounded-2xl border-2 border-[#CBD5E1] bg-[#F4F7FC] p-3.5 shadow-[0_3px_0_var(--game-card-ledge)] dark:border-[#2C3D5E] dark:bg-[#1E2B45]">
+              <p className="text-[12px] font-bold text-[#52627A] dark:text-[#9EB0CE]">أسرع حل</p>
               <p
                 data-testid="stats-summary-besttime"
-                className="mt-1 font-num text-xl font-bold text-slate-900 dark:text-slate-100"
+                className="mt-1 font-num text-xl font-extrabold text-[#1E293B] dark:text-white"
               >
                 {summary.bestTime !== null ? formatDuration(summary.bestTime) : '--:--'}
               </p>
             </div>
-            <div className="rounded-2xl bg-amber-50/80 p-3.5 dark:bg-amber-950/30">
-              <p className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
+            <div className="rounded-2xl border-2 border-[#F59E0B]/65 bg-[#FFF8E6] p-3.5 shadow-[0_3px_0_rgba(180,83,9,0.2)] dark:border-[#FBBF24]/50 dark:bg-[#F59E0B]/15">
+              <p className="flex items-center gap-1 text-[12px] font-bold text-[#B45309] dark:text-[#FCD34D]">
                 <Award className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>شارات العقل اليومية</span>
               </p>
               <p
                 data-testid="stats-summary-badges"
-                className="mt-1 font-num text-xl font-bold text-amber-700 dark:text-amber-300"
+                className="mt-1 font-num text-xl font-extrabold text-[#92400E] dark:text-[#FBBF24]"
               >
                 {summary.dailyBadgesCount}
               </p>
@@ -494,48 +494,48 @@ export const StatsModal: React.FC<StatsModalProps> = ({
           {/* Daily Streak & Achievements */}
           <div data-testid="stats-achievements-section" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h3 className="font-game text-sm font-extrabold text-[#1E293B] dark:text-white">
                 السلسلة والأوسمة
               </h3>
-              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600 dark:text-slate-300 font-num">
-                <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
-                  <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-3 font-num text-[13px] font-bold text-[#52627A] dark:text-[#9EB0CE]">
+                <span className="inline-flex items-center gap-1 text-[#B45309] dark:text-[#FCD34D]">
+                  <Flame className="h-3.5 w-3.5 text-[#F59E0B]" aria-hidden="true" />
                   <span>الحالية: {streaks.currentStreak}</span>
                 </span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#3E537C]">·</span>
                 <span>أطول سلسلة: {streaks.longestStreak}</span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#3E537C]">·</span>
                 <span>
                   {achievements.unlockedCount}/{achievements.badges.length} أوسمة
                 </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {achievements.badges.map((badge) => (
                 <div
                   key={badge.id}
                   data-testid={`achievement-badge-${badge.id}`}
                   data-unlocked={badge.unlocked ? 'true' : 'false'}
-                  className={`flex flex-col gap-1 rounded-2xl border p-3 transition ${
+                  className={`flex flex-col gap-1 rounded-2xl border-2 p-3 transition ${
                     badge.unlocked
-                      ? 'border-amber-200/90 bg-amber-50/75 dark:border-amber-700/50 dark:bg-amber-950/35'
-                      : 'border-slate-200/70 bg-slate-50/60 opacity-65 dark:border-slate-800 dark:bg-slate-800/35'
+                      ? 'border-[#F59E0B] bg-[#FFF8E6] shadow-[0_3px_0_rgba(180,83,9,0.24)] dark:border-[#FBBF24]/70 dark:bg-[#F59E0B]/15 dark:shadow-[0_3px_0_rgba(10,16,30,0.65)]'
+                      : 'border-[#CBD5E1] bg-[#F4F7FC] opacity-70 dark:border-[#2C3D5E] dark:bg-[#1E2B45]/50'
                   }`}
                 >
                   <div className="flex items-center gap-1.5">
                     {renderBadgeIcon(badge.iconKey, badge.unlocked)}
                     <span
-                      className={`text-xs font-bold leading-tight ${
+                      className={`font-game text-[12px] font-extrabold leading-tight sm:text-xs ${
                         badge.unlocked
-                          ? 'text-slate-900 dark:text-slate-100'
-                          : 'text-slate-600 dark:text-slate-400'
+                          ? 'text-[#1E293B] dark:text-white'
+                          : 'text-[#52627A] dark:text-[#9EB0CE]'
                       }`}
                     >
                       {badge.titleAr}
                     </span>
                   </div>
-                  <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] font-medium leading-snug text-[#52627A] dark:text-[#9EB0CE]">
                     {badge.descriptionAr}
                   </p>
                 </div>
@@ -546,14 +546,14 @@ export const StatsModal: React.FC<StatsModalProps> = ({
           {/* Per-Difficulty Personal Bests */}
           <div data-testid="stats-difficulty-bests">
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h3 className="font-game text-sm font-extrabold text-[#1E293B] dark:text-white">
                 أفضل رقم شخصي حسب الصعوبة
               </h3>
-              <span className="text-[13px] text-slate-500 dark:text-slate-400">
+              <span className="text-[12px] font-semibold text-[#52627A] dark:text-[#9EB0CE]">
                 النقاط · أسرع وقت · الفوز
               </span>
             </div>
-            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-100 bg-slate-50/50 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-800/30">
+            <div className="divide-y-2 divide-[#E2E8F0] rounded-2xl border-2 border-[#CBD5E1] bg-[#F4F7FC] dark:divide-[#2C3D5E] dark:border-[#2C3D5E] dark:bg-[#1E2B45]/60">
               {difficultyBests.map((row) => (
                 <div
                   key={row.difficulty}
@@ -561,34 +561,34 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   className="grid grid-cols-4 items-center gap-2 px-4 py-2.5 text-xs"
                 >
                   <div>
-                    <p className="font-bold text-slate-800 dark:text-slate-100">
+                    <p className="font-game font-extrabold text-[#1E293B] dark:text-white">
                       {row.labelAr}
                     </p>
-                    <p className="font-num text-[13px] text-slate-500 dark:text-slate-400">
+                    <p className="font-num text-[12px] font-semibold text-[#52627A] dark:text-[#9EB0CE]">
                       {row.totalCount > 0 ? `${row.winsCount}/${row.totalCount}` : 'لم يُلعب'}
                     </p>
                   </div>
                   <div className="text-center font-num">
-                    <span className="block text-[12px] text-slate-400 dark:text-slate-500">
+                    <span className="block text-[11px] font-semibold text-[#64748B] dark:text-[#9EB0CE]">
                       أفضل نقاط
                     </span>
-                    <span className="font-bold text-teal-600 dark:text-teal-400">
+                    <span className="font-extrabold text-[#0D9488] dark:text-[#2DD4BF]">
                       {row.bestScore !== null ? row.bestScore : '--'}
                     </span>
                   </div>
                   <div className="text-center font-num">
-                    <span className="block text-[12px] text-slate-400 dark:text-slate-500">
+                    <span className="block text-[11px] font-semibold text-[#64748B] dark:text-[#9EB0CE]">
                       أسرع وقت
                     </span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    <span className="font-bold text-[#1E293B] dark:text-[#E2E8F0]">
                       {row.bestTime !== null ? formatDuration(row.bestTime) : '--:--'}
                     </span>
                   </div>
                   <div className="text-left font-num">
-                    <span className="block text-[12px] text-slate-400 dark:text-slate-500">
+                    <span className="block text-[11px] font-semibold text-[#64748B] dark:text-[#9EB0CE]">
                       نسبة الفوز
                     </span>
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    <span className="font-extrabold text-[#3B5BDB] dark:text-[#93C5FD]">
                       {row.winRate !== null ? `${row.winRate}%` : '--'}
                     </span>
                   </div>
@@ -600,10 +600,10 @@ export const StatsModal: React.FC<StatsModalProps> = ({
           {/* Device Transfer Backup Export / Update / Import */}
           <div
             data-testid="stats-backup-section"
-            className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+            className="rounded-2xl border-2 border-[#CBD5E1] bg-[#F4F7FC] p-4 dark:border-[#2C3D5E] dark:bg-[#1E2B45]/60"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h3 className="font-game text-sm font-extrabold text-[#1E293B] dark:text-white">
                 النسخ الاحتياطي
               </h3>
               <div className="flex flex-wrap items-center gap-2">
@@ -612,10 +612,8 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   data-testid="export-backup-btn"
                   disabled={backupBusy}
                   onClick={() => void handleExportOrUpdateClick()}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white transition disabled:opacity-50 ${
-                    justUpdated
-                      ? 'bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600'
-                      : 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
+                  className={`gbtn inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-4 py-1.5 text-xs font-extrabold ${
+                    justUpdated ? 'gbtn-teal' : 'gbtn-blue'
                   }`}
                 >
                   {linkedHandle ? (
@@ -639,7 +637,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   data-testid="import-backup-btn"
                   disabled={backupBusy}
                   onClick={() => void handleImportClick()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="gbtn gbtn-surface inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-4 py-1.5 text-xs font-extrabold"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>استيراد</span>
@@ -658,7 +656,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
               <p
                 role="status"
                 data-testid="backup-status-msg"
-                className="mt-2 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                className="mt-2 text-xs font-bold text-rose-700 dark:text-rose-300"
               >
                 {backupError}
               </p>
@@ -668,7 +666,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
           {/* Recent Completed Results */}
           <div>
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h3 className="font-game text-sm font-extrabold text-[#1E293B] dark:text-white">
                 أحدث النتائج المسجلة
               </h3>
 
@@ -677,7 +675,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   type="button"
                   data-testid="clear-history-btn"
                   onClick={() => setConfirmDelete(true)}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/60"
+                  className="gbtn inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl border-rose-300 bg-rose-50 px-3.5 py-1.5 text-xs font-extrabold text-rose-700 shadow-[0_3px_0_rgba(190,18,60,0.2)] hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/60"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>حذف السجل</span>
@@ -688,9 +686,9 @@ export const StatsModal: React.FC<StatsModalProps> = ({
             {confirmDelete && (results.length > 0 || seenRecords.length > 0) && (
               <div
                 data-testid="clear-history-confirm"
-                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 dark:border-rose-900/60 dark:bg-rose-950/60"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3 dark:border-rose-800 dark:bg-rose-950/60"
               >
-                <p className="text-xs font-medium text-rose-900 dark:text-rose-200">
+                <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
                   هل أنت متأكد من حذف السجل وتصفير جميع الإحصائيات نهائيًا؟
                 </p>
                 <div className="flex items-center gap-2">
@@ -702,7 +700,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                       setConfirmDelete(false);
                       setVisibleCount(5);
                     }}
-                    className="min-h-[36px] rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-600"
+                    className="gbtn gbtn-danger min-h-[38px] rounded-2xl px-4 py-1.5 text-xs font-extrabold"
                   >
                     تأكيد الحذف
                   </button>
@@ -710,7 +708,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                     type="button"
                     data-testid="cancel-clear-history-btn"
                     onClick={() => setConfirmDelete(false)}
-                    className="min-h-[36px] rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                    className="gbtn gbtn-surface min-h-[38px] rounded-2xl px-4 py-1.5 text-xs font-extrabold"
                   >
                     إلغاء
                   </button>
@@ -719,7 +717,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
             )}
 
             {filteredResults.length === 0 ? (
-              <p className="mt-2.5 rounded-2xl bg-slate-50 p-4 text-center text-xs text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
+              <p className="mt-2.5 rounded-2xl border-2 border-[#CBD5E1] bg-[#F4F7FC] p-4 text-center text-xs font-semibold text-[#52627A] dark:border-[#2C3D5E] dark:bg-[#1E2B45]/50 dark:text-[#9EB0CE]">
                 {results.length === 0
                   ? 'لم تكمل أي لعبة بعد. أكمل جولتك الأولى لتظهر نتائجك هنا.'
                   : 'لا توجد نتائج مطابقة للتصفية المختارة.'}
@@ -728,7 +726,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
               <>
                 <div
                   data-testid="stats-results-list"
-                  className="mt-2.5 divide-y divide-slate-100 rounded-2xl border border-slate-100 dark:divide-slate-800 dark:border-slate-800"
+                  className="mt-2.5 divide-y-2 divide-[#E2E8F0] rounded-2xl border-2 border-[#CBD5E1] bg-white dark:divide-[#2C3D5E] dark:border-[#2C3D5E] dark:bg-[#1E2B45]/40"
                 >
                   {visibleResults.map((res, idx) => {
                     const won = isResultWin(res);
@@ -754,7 +752,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                         className="flex items-center justify-between px-4 py-3 text-xs"
                       >
                         <div>
-                          <p className="font-semibold text-slate-900 dark:text-slate-100">
+                          <p className="font-game font-extrabold text-[#1E293B] dark:text-white">
                             {modeLabel}
                             {res.gameMode !== 'daily_workout' && (
                               <>
@@ -774,16 +772,16 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                               </>
                             ) : null}
                           </p>
-                          <p className="mt-0.5 text-slate-500 dark:text-slate-400 font-num">
+                          <p className="mt-0.5 font-num font-medium text-[#52627A] dark:text-[#9EB0CE]">
                             {won ? `الدقة ${res.accuracy}%` : 'لم تكتمل'} · الوقت{' '}
                             {formatDuration(res.elapsedSeconds)}
                           </p>
                         </div>
                         <span
-                          className={`font-num text-sm font-bold ${
+                          className={`font-num text-sm font-extrabold ${
                             won
-                              ? 'text-indigo-600 dark:text-indigo-400'
-                              : 'text-rose-500 dark:text-rose-400'
+                              ? 'text-[#3B5BDB] dark:text-[#93C5FD]'
+                              : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
                           {won ? `${res.score} نقطة` : 'خسارة'}
@@ -798,7 +796,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                     type="button"
                     data-testid="stats-load-more"
                     onClick={() => setVisibleCount((prev) => prev + 10)}
-                    className="mt-3 flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                    className="gbtn gbtn-surface mt-3 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold"
                   >
                     <ChevronDown className="h-4 w-4" aria-hidden="true" />
                     <span>المزيد</span>

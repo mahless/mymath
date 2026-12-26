@@ -97,7 +97,7 @@ export const CrosswordGrid: React.FC<CrosswordGridProps> = ({
               data-testid={`cw-cell-${cell.index}`}
               data-black="true"
               aria-hidden="true"
-              className="aspect-square rounded-lg bg-slate-900 dark:bg-slate-950"
+              className="aspect-square rounded-lg bg-[#1E293B] shadow-[inset_0_2px_0_rgba(255,255,255,0.06)] dark:bg-[#0A101E]"
             />
           );
         }
@@ -110,23 +110,23 @@ export const CrosswordGrid: React.FC<CrosswordGridProps> = ({
         const hasError = instantVerify && val !== '' && incorrectSet.has(cell.index);
 
         let cellCls =
-          'relative aspect-square flex items-center justify-center rounded-lg font-bold transition-all duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ';
+          'gtile relative aspect-square flex items-center justify-center rounded-lg font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ';
 
         if (hasError) {
           cellCls +=
-            'bg-rose-50 border border-rose-400 text-rose-700 ring-1 ring-rose-400/60 dark:bg-rose-950/90 dark:text-rose-200 dark:border-rose-500 ';
+            'animate-shake bg-rose-50 border-2 border-rose-500 text-rose-700 shadow-[0_2px_0_rgba(225,29,72,0.28)] dark:bg-rose-950/90 dark:text-rose-200 dark:border-rose-400 ';
         } else if (isSelected) {
           cellCls +=
-            'bg-indigo-100/95 border-2 border-indigo-600 text-indigo-950 ring-2 ring-indigo-500/25 scale-[1.03] z-10 dark:bg-indigo-900/70 dark:text-white dark:border-indigo-300 dark:ring-indigo-300/30 ';
+            'bg-[#FFF8E6] border-2 border-[#D97706] text-[#1E293B] ring-2 ring-[#F59E0B]/40 shadow-[0_3px_0_#B45309] scale-[1.04] z-10 dark:bg-[#F59E0B]/28 dark:text-white dark:border-[#FBBF24] ';
         } else if (isSolvedCell) {
           cellCls +=
-            'bg-emerald-50/85 border border-emerald-400/90 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-500/80 ';
+            'bg-[#E6FAF7] border-2 border-[#14B8A6] text-[#0F766E] shadow-[0_2px_0_rgba(15,118,110,0.22)] dark:bg-[#14B8A6]/22 dark:text-[#5EEAD4] dark:border-[#2DD4BF] ';
         } else if (isInActiveWord) {
           cellCls +=
-            'bg-indigo-50/90 border border-indigo-400 text-slate-900 dark:bg-indigo-950/60 dark:text-slate-100 dark:border-indigo-400/80 ';
+            'bg-[#EEF2FF] border-2 border-[#3B5BDB]/65 text-[#1E293B] shadow-[0_2px_0_rgba(59,91,219,0.2)] dark:bg-[#3B5BDB]/24 dark:text-slate-100 dark:border-[#5C7CFA]/65 ';
         } else {
           cellCls +=
-            'bg-slate-50/75 border border-slate-300/90 text-slate-900 hover:border-indigo-300 hover:bg-indigo-50/40 dark:bg-slate-800/60 dark:border-slate-600/80 dark:text-slate-100 dark:hover:bg-slate-800 ';
+            'bg-white border border-[#CBD5E1] text-[#1E293B] shadow-[0_2px_0_var(--game-btn-ledge)] hover:border-[#F59E0B] hover:bg-[#FFF8E6]/60 dark:bg-[#172136] dark:border-[#2C3D5E] dark:text-slate-100 dark:hover:border-[#FBBF24] dark:hover:bg-[#2A2010] ';
         }
 
         return (
@@ -146,7 +146,7 @@ export const CrosswordGrid: React.FC<CrosswordGridProps> = ({
             {cell.clueNumber !== undefined && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0.5 right-1 font-num text-[9px] font-bold leading-none text-slate-500 dark:text-slate-400 sm:text-[10px]"
+                className="pointer-events-none absolute top-0.5 right-1 font-num text-[9px] font-extrabold leading-none text-[#52627A] dark:text-slate-400 sm:text-[10px]"
               >
                 {cell.clueNumber}
               </span>
@@ -157,7 +157,7 @@ export const CrosswordGrid: React.FC<CrosswordGridProps> = ({
             {isHinted && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-0.5 left-1 h-1.5 w-1.5 rounded-full bg-amber-500"
+                className="pointer-events-none absolute bottom-0.5 left-1 h-1.5 w-1.5 rounded-full bg-[#F59E0B]"
               />
             )}
           </button>

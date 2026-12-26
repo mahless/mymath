@@ -24,18 +24,18 @@ export class FirebaseErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen w-full items-center justify-center bg-slate-50 p-4 text-center dark:bg-slate-950">
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+        <div className="flex min-h-screen w-full items-center justify-center bg-[#EEF3FA] p-4 text-center dark:bg-[#0D1424]">
+          <div className="gcard w-full max-w-md p-6">
+            <h2 className="font-game text-lg font-extrabold text-[#1E293B] dark:text-white">
               حدث خطأ في الاتصال
             </h2>
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-2 text-sm font-medium text-[#52627A] dark:text-[#9EB0CE]">
               يرجى إعادة تحميل الصفحة والمحاولة مرة أخرى.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-5 min-h-[44px] w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-700"
+              className="gbtn gbtn-blue mt-5 min-h-[46px] w-full rounded-2xl px-4 py-2.5 text-sm font-extrabold"
             >
               إعادة تحميل
             </button>

@@ -19,11 +19,11 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
       role="status"
       aria-live="polite"
       data-testid="offline-banner"
-      className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-2.5 rounded-2xl border border-amber-300/80 bg-amber-50/95 px-4 py-2.5 text-xs font-medium text-amber-950 shadow-lg backdrop-blur-md dark:border-amber-500/40 dark:bg-amber-950/95 dark:text-amber-100 sm:text-sm"
+      className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-2.5 rounded-2xl border-2 border-[#F59E0B] bg-[#FFF8E6] px-4 py-2.5 text-xs font-bold text-[#1E293B] shadow-[0_4px_0_rgba(180,83,9,0.28)] dark:border-[#FBBF24]/70 dark:bg-[#2A2010] dark:text-[#FDE68A] dark:shadow-[0_4px_0_rgba(10,16,30,0.75)] sm:text-sm"
     >
       <div className="flex min-w-0 items-center gap-2">
         <WifiOff
-          className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+          className="h-4 w-4 shrink-0 text-[#D97706] dark:text-[#FBBF24]"
           aria-hidden="true"
         />
         <span className="leading-snug">
@@ -36,7 +36,7 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
         data-testid="offline-dismiss-btn"
         onClick={onDismiss}
         aria-label="إغلاق إشعار عدم الاتصال"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-amber-800 transition hover:bg-amber-200/70 dark:text-amber-200 dark:hover:bg-amber-900/70"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#92400E] transition hover:bg-[#F59E0B]/20 dark:text-[#FCD34D] dark:hover:bg-[#F59E0B]/20"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

@@ -70,10 +70,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const themeButtonClasses =
     themeMode === 'light'
-      ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+      ? 'gbtn-amber'
       : themeMode === 'dark'
-        ? 'border-indigo-400/70 bg-slate-800 text-indigo-100 hover:bg-slate-700'
-        : 'border-sky-300 bg-gradient-to-br from-sky-50 to-indigo-100 text-sky-900 hover:from-sky-100 hover:to-indigo-100 dark:border-sky-400/60 dark:from-sky-950/70 dark:to-indigo-950/80 dark:text-sky-100';
+        ? 'gbtn-navy'
+        : 'gbtn-soft-blue';
 
   const themeAriaLabel =
     themeMode === 'system'
@@ -94,14 +94,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0F172A]/68 px-4 pt-6 pb-8 sm:pt-12 sm:pb-10"
     >
-      <div className="flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <div className="gmodal flex max-h-[calc(100dvh-3.5rem)] w-full max-w-md flex-col overflow-hidden sm:max-h-[calc(100dvh-5rem)]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+        <div className="flex items-center justify-between border-b-2 border-[#E2E8F0] px-5 py-4 dark:border-[#2C3D5E]">
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">الإعدادات</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h2 className="font-game text-lg font-extrabold text-[#1E293B] dark:text-white">
+              الإعدادات
+            </h2>
+            <p className="text-[13px] font-medium text-[#52627A] dark:text-[#9EB0CE]">
               ملف اللاعب وتفضيلات التطبيق
             </p>
           </div>
@@ -109,7 +111,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق الإعدادات"
-            className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            className="gbtn gbtn-surface flex min-h-[42px] min-w-[42px] items-center justify-center rounded-2xl text-[#52627A] dark:text-[#9EB0CE]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -120,7 +122,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {savedPlayers.length > 0 && (
             <section aria-label="اللاعبون المحفوظون" data-testid="saved-players-section">
               <div className="mb-2.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                <span className="font-game text-xs font-bold text-[#1E293B] dark:text-[#E2E8F0]">
                   اللاعبون المحفوظون (اضغط لاختيار اللاعب)
                 </span>
               </div>
@@ -130,10 +132,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   return (
                     <div
                       key={name}
-                      className={`inline-flex items-center overflow-hidden rounded-2xl border transition ${
+                      className={`inline-flex items-center overflow-hidden rounded-2xl border-2 transition ${
                         isActive
-                          ? 'border-indigo-500 bg-indigo-50/90 shadow-2xs dark:border-indigo-400 dark:bg-indigo-950/60'
-                          : 'border-slate-200 bg-slate-50/80 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-800/70 dark:hover:border-indigo-600'
+                          ? 'border-[#3B5BDB] bg-[#EEF2FF] shadow-[0_3px_0_rgba(59,91,219,0.28)] dark:border-[#5C7CFA] dark:bg-[#3B5BDB]/25 dark:shadow-[0_3px_0_#0A101E]'
+                          : 'border-[#CBD5E1] bg-white shadow-[0_3px_0_var(--game-btn-ledge)] hover:border-[#3B5BDB]/60 dark:border-[#2C3D5E] dark:bg-[#1E2B45]'
                       }`}
                     >
                       <button
@@ -141,16 +143,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         data-testid={`saved-player-card-${name}`}
                         aria-pressed={isActive}
                         onClick={() => onSelectPlayer(name)}
-                        className={`flex min-h-[40px] items-center gap-2 px-3 py-1.5 text-xs font-bold transition ${
+                        className={`flex min-h-[40px] items-center gap-2 px-3 py-1.5 font-game text-xs font-bold transition ${
                           isActive
-                            ? 'text-indigo-700 dark:text-indigo-200'
-                            : 'text-slate-700 hover:text-indigo-700 dark:text-slate-200 dark:hover:text-indigo-300'
+                            ? 'text-[#2B44B0] dark:text-[#C7D2FE]'
+                            : 'text-[#1E293B] hover:text-[#3B5BDB] dark:text-[#E2E8F0] dark:hover:text-[#93C5FD]'
                         }`}
                       >
                         {isActive ? (
-                          <Check className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[#3B5BDB] dark:text-[#748FFC]" aria-hidden="true" />
                         ) : (
-                          <User className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                          <User className="h-3.5 w-3.5 shrink-0 text-[#64748B]" aria-hidden="true" />
                         )}
                         <bdi>{name}</bdi>
                       </button>
@@ -158,7 +160,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         onClick={() => onRemovePlayer(name)}
                         aria-label={`حذف اللاعب ${name}`}
-                        className="flex min-h-[40px] items-center justify-center border-r border-slate-200/80 px-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700/80 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                        className="flex min-h-[40px] items-center justify-center border-r-2 border-[#CBD5E1]/70 px-2 text-[#64748B] transition hover:bg-rose-50 hover:text-rose-600 dark:border-[#2C3D5E] dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -173,9 +175,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section aria-label="تسجيل اسم اللاعب">
             <label
               htmlFor="settings-player-input"
-              className="mb-2 flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200"
+              className="mb-2 flex items-center gap-2 font-game text-xs font-bold text-[#1E293B] dark:text-[#E2E8F0]"
             >
-              <UserPlus className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+              <UserPlus className="h-4 w-4 text-[#3B5BDB] dark:text-[#748FFC]" aria-hidden="true" />
               <span>{savedPlayers.length === 0 ? 'اسم اللاعب' : 'إضافة اسم لاعب جديد'}</span>
             </label>
             <form onSubmit={handleSubmit} className="flex w-full min-w-0 items-center gap-2">
@@ -188,32 +190,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 maxLength={24}
                 onChange={(e) => setDraftName(e.target.value)}
                 placeholder="أدخل اسم المستخدم..."
-                className="min-h-[44px] w-full min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:bg-slate-900"
+                className="min-h-[46px] w-full min-w-0 flex-1 rounded-2xl border-2 border-[#CBD5E1] bg-[#F4F7FC] px-3.5 py-2 text-sm font-semibold text-[#1E293B] placeholder:text-[#7C8DA6] focus:border-[#3B5BDB] focus:bg-white focus:outline-none dark:border-[#2C3D5E] dark:bg-[#0F172A] dark:text-white dark:placeholder:text-[#64748B] dark:focus:border-[#5C7CFA] dark:focus:bg-[#172136]"
               />
               {canSubmit && (
                 <button
                   type="submit"
                   data-testid="settings-player-save-btn"
-                  className="min-h-[44px] shrink-0 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-indigo-700 active:scale-[0.98] dark:bg-indigo-500 dark:hover:bg-indigo-600"
+                  className="gbtn gbtn-blue min-h-[46px] shrink-0 rounded-2xl px-5 py-2 text-sm font-extrabold"
                 >
                   تم
                 </button>
               )}
             </form>
-            <p className="mt-1.5 text-[13px] text-slate-500 dark:text-slate-400">
+            <p className="mt-2 text-[13px] font-medium text-[#52627A] dark:text-[#9EB0CE]">
               تُسجَّل جميع النتائج والإحصائيات باسم اللاعب المختار حاليًا.
             </p>
           </section>
 
-          {/* 4 Game-Style Action Buttons */}
-          <div className="grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-4">
+          {/* 4 Tactile Game-Style Action Buttons */}
+          <div className="grid grid-cols-2 gap-2.5 border-t-2 border-[#E2E8F0] pt-4 dark:border-[#2C3D5E] sm:grid-cols-4">
             <button
               type="button"
               data-testid="settings-stats-btn"
               onClick={onOpenStats}
-              className="flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-indigo-200 bg-indigo-50 px-2 py-3 text-xs font-bold text-indigo-700 shadow-2xs transition hover:bg-indigo-100 active:scale-[0.97] dark:border-indigo-500/40 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+              className="gbtn gbtn-soft-blue flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-3 text-[13px] font-extrabold"
             >
-              <BarChart3 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+              <BarChart3 className="h-5 w-5" aria-hidden="true" />
               <span>الإحصائيات</span>
             </button>
 
@@ -223,12 +225,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClick={onToggleSound}
               aria-label={soundEnabled ? 'الصوت: مفعل' : 'الصوت: مكتوم'}
               aria-pressed={soundEnabled}
-              className="flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-teal-200 bg-teal-50 px-2 py-3 text-xs font-bold text-teal-800 shadow-2xs transition hover:bg-teal-100 active:scale-[0.97] dark:border-teal-500/40 dark:bg-teal-950/60 dark:text-teal-200 dark:hover:bg-teal-900/60"
+              className={`gbtn flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-3 text-[13px] font-extrabold ${
+                soundEnabled ? 'gbtn-teal' : 'gbtn-surface text-[#64748B] dark:text-[#9EB0CE]'
+              }`}
             >
               {soundEnabled ? (
-                <Volume2 className="h-5 w-5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                <Volume2 className="h-5 w-5" aria-hidden="true" />
               ) : (
-                <VolumeX className="h-5 w-5 text-teal-600/80 dark:text-teal-300/80" aria-hidden="true" />
+                <VolumeX className="h-5 w-5" aria-hidden="true" />
               )}
               <span>الصوت</span>
             </button>
@@ -239,20 +243,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClick={onToggleHaptics}
               aria-label={hapticsEnabled ? 'الاهتزاز: مفعل' : 'الاهتزاز: متوقف'}
               aria-pressed={hapticsEnabled}
-              className={`flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-xs font-bold shadow-2xs transition active:scale-[0.97] ${
+              className={`gbtn flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-3 text-[13px] font-extrabold ${
                 hapticsEnabled
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900/60'
-                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400 dark:hover:bg-slate-800'
+                  ? 'gbtn-soft-teal'
+                  : 'gbtn-surface text-[#64748B] dark:text-[#9EB0CE]'
               }`}
             >
-              <Vibrate
-                className={`h-5 w-5 ${
-                  hapticsEnabled
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-slate-400 dark:text-slate-500'
-                }`}
-                aria-hidden="true"
-              />
+              <Vibrate className="h-5 w-5" aria-hidden="true" />
               <span>الاهتزاز</span>
             </button>
 
@@ -262,14 +259,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               data-theme-mode={themeMode}
               onClick={onCycleTheme}
               aria-label={themeAriaLabel}
-              className={`flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-xs font-bold shadow-2xs transition active:scale-[0.97] ${themeButtonClasses}`}
+              className={`gbtn flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-3 text-[13px] font-extrabold ${themeButtonClasses}`}
             >
               {themeMode === 'light' ? (
-                <Sun className="h-5 w-5 text-amber-500" aria-hidden="true" />
+                <Sun className="h-5 w-5" aria-hidden="true" />
               ) : themeMode === 'dark' ? (
-                <Moon className="h-5 w-5 text-indigo-300" aria-hidden="true" />
+                <Moon className="h-5 w-5" aria-hidden="true" />
               ) : (
-                <Smartphone className="h-5 w-5 text-sky-600 dark:text-sky-300" aria-hidden="true" />
+                <Smartphone className="h-5 w-5" aria-hidden="true" />
               )}
               <span>{themeMode === 'system' ? <span dir="ltr">auto</span> : 'المظهر'}</span>
             </button>

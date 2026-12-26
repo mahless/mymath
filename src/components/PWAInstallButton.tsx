@@ -43,7 +43,7 @@ export const PWAInstallButton: React.FC = () => {
           role="region"
           aria-label="تثبيت التطبيق"
           data-testid="pwa-install-floating"
-          className="pointer-events-auto flex w-full max-w-lg items-center justify-between gap-2.5 rounded-2xl border border-indigo-200/90 bg-white/95 p-3 shadow-xl ring-1 ring-indigo-500/10 backdrop-blur-md dark:border-indigo-700/60 dark:bg-slate-900/95 dark:ring-indigo-400/15 sm:gap-3 sm:px-4 sm:py-3.5"
+          className="gcard-blue pointer-events-auto flex w-full max-w-lg items-center justify-between gap-2.5 p-3 sm:gap-3 sm:px-4 sm:py-3.5"
         >
           <div className="flex min-w-0 items-center gap-2">
             <button
@@ -51,11 +51,11 @@ export const PWAInstallButton: React.FC = () => {
               data-testid="pwa-install-dismiss-btn"
               onClick={() => setPromptDismissed(true)}
               aria-label="إغلاق نافذة التثبيت"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+              className="gbtn gbtn-surface flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#52627A] dark:text-[#9EB0CE]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
-            <p className="text-xs font-semibold leading-relaxed text-slate-800 dark:text-slate-100 sm:text-sm">
+            <p className="font-game text-xs font-bold leading-relaxed text-[#1E293B] dark:text-white sm:text-sm">
               تثبيت تطبيق &quot;ألعاب العقل&quot; علي الهاتف لاستخدامه بدون انترنت
             </p>
           </div>
@@ -65,7 +65,7 @@ export const PWAInstallButton: React.FC = () => {
             data-testid="pwa-install-btn"
             onClick={isInstallable ? () => void install() : openIOSGuide}
             aria-label="تثبيت"
-            className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.98] dark:bg-indigo-500 dark:hover:bg-indigo-600 sm:text-sm whitespace-nowrap"
+            className="gbtn gbtn-blue inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold sm:text-sm whitespace-nowrap"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>تثبيت</span>
@@ -79,26 +79,26 @@ export const PWAInstallButton: React.FC = () => {
           aria-modal="true"
           aria-label="إرشادات التثبيت على iOS"
           data-ios-guide-open="true"
-          className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          className="pointer-events-auto fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0F172A]/68 px-4 pt-10 pb-8 sm:pt-16"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+          <div className="gmodal w-full max-w-sm p-6">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-game text-base font-extrabold text-[#1E293B] dark:text-white">
                 تثبيت التطبيق على iPhone / iPad
               </h3>
               <button
                 type="button"
                 onClick={closeIOSGuide}
                 aria-label="إغلاق"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="gbtn gbtn-surface flex h-10 w-10 items-center justify-center rounded-2xl text-[#52627A] dark:text-[#9EB0CE]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <ol className="mt-3 space-y-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            <ol className="mt-3 space-y-2 text-sm font-medium leading-relaxed text-[#52627A] dark:text-[#9EB0CE]">
               <li className="flex items-center gap-2">
                 <span>1. اضغط على زر المشاركة</span>
-                <Share className="inline h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <Share className="inline h-4 w-4 text-[#3B5BDB] dark:text-[#748FFC]" />
                 <span>في شريط سفاري.</span>
               </li>
               <li>2. مرر للأسفل واختر «إضافة إلى الشاشة الرئيسية».</li>
@@ -106,7 +106,7 @@ export const PWAInstallButton: React.FC = () => {
             <button
               type="button"
               onClick={closeIOSGuide}
-              className="mt-5 w-full min-h-[44px] rounded-xl bg-slate-900 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+              className="gbtn gbtn-navy mt-5 w-full min-h-[46px] rounded-2xl py-2.5 text-sm font-extrabold"
             >
               فهمت
             </button>

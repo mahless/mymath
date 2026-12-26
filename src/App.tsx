@@ -3241,7 +3241,7 @@ export default function App() {
     (playingMode === 'crossword' && !crosswordPuzzle);
 
   return (
-    <div className="min-h-screen w-full selection:bg-indigo-200 selection:text-indigo-900 dark:selection:bg-indigo-900 dark:selection:text-indigo-100">
+    <div className="min-h-screen w-full selection:bg-[#3B5BDB]/20 selection:text-[#1E293B] dark:selection:bg-[#5C7CFA]/35 dark:selection:text-white">
       {activeRoomCode && onlineUser ? (
         <XOOnlineView
           room={activeRoom}
@@ -3559,26 +3559,26 @@ export default function App() {
       />
 
       {playerAlertVisible && (
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center p-4">
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-start justify-center px-4 pt-12 sm:pt-20">
           <div
             role="alert"
             aria-live="assertive"
             data-testid="player-required-alert"
-            className="pointer-events-auto relative w-full max-w-sm rounded-3xl border-2 border-amber-300 bg-white/95 p-5 text-center shadow-[0_20px_50px_rgba(15,23,42,0.22)] backdrop-blur-md dark:border-amber-500/60 dark:bg-slate-900/95 dark:shadow-[0_20px_50px_rgba(0,0,0,0.55)]"
+            className="gmodal pointer-events-auto relative w-full max-w-sm border-[#F59E0B] p-5 text-center shadow-[0_7px_0_rgba(180,83,9,0.28),0_22px_44px_-12px_rgba(15,23,42,0.38)] dark:border-[#FBBF24]/80"
           >
             <button
               type="button"
               data-testid="close-player-alert-btn"
               onClick={() => setPlayerAlertVisible(false)}
               aria-label="إغلاق التنبيه"
-              className="absolute top-3 left-3 flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              className="gbtn gbtn-surface absolute top-3 left-3 flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl text-[#52627A] dark:text-[#9EB0CE]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 dark:bg-amber-950/70 dark:text-amber-400">
-              <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[#B45309] bg-[#F59E0B] text-[#1E293B] shadow-[0_4px_0_#B45309,inset_0_2px_0_rgba(255,255,255,0.4)]">
+              <AlertTriangle className="h-7 w-7" aria-hidden="true" />
             </div>
-            <p className="text-sm font-bold leading-relaxed text-slate-900 dark:text-slate-100 sm:text-base">
+            <p className="font-game text-sm font-extrabold leading-relaxed text-[#1E293B] dark:text-white sm:text-base">
               برجاء ادخل اسم المستخدم اولا من الاعدادات
             </p>
           </div>
@@ -3590,7 +3590,7 @@ export default function App() {
           role="status"
           aria-live="polite"
           data-testid="exit-toast"
-          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-2xl bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-xl dark:bg-slate-100/95 dark:text-slate-900 sm:text-sm"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-2xl border-2 border-[#0F172A] bg-[#1E293B] px-5 py-2.5 font-game text-xs font-extrabold text-white shadow-[0_4px_0_#0F172A] dark:border-[#4B6088] dark:bg-[#1E2B45] sm:text-sm"
         >
           اضغط مرة أخرى لإغلاق التطبيق
         </div>

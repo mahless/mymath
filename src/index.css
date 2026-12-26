@@ -20,9 +20,74 @@
 
 @layer base {
   :root {
+    /* Fonts */
+    --font-display: 'Baloo Bhaijaan 2', 'IBM Plex Sans Arabic', system-ui, sans-serif;
     --font-sans: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-num: 'Plus Jakarta Sans', 'JetBrains Mono', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
+
+    /* =====================================================================
+       OFFICIAL 5-COLOR BRAND PALETTE (Extracted from public/icon.svg)
+       1. Royal Blue:      #3B5BDB
+       2. Deep Slate Navy: #1E293B
+       3. Pure White:      #FFFFFF
+       4. Amber Gold:      #F59E0B
+       5. Bright Teal:     #14B8A6
+       ===================================================================== */
+    --brand-blue: #3B5BDB;
+    --brand-blue-light: #5C7CFA;
+    --brand-blue-soft: #EEF2FF;
+    --brand-blue-dark: #2B44B0;
+    --brand-blue-ledge: #1E328A;
+
+    --brand-teal: #14B8A6;
+    --brand-teal-light: #2DD4BF;
+    --brand-teal-soft: #E6FAF7;
+    --brand-teal-dark: #0D9488;
+    --brand-teal-ledge: #0F766E;
+
+    --brand-amber: #F59E0B;
+    --brand-amber-light: #FBBF24;
+    --brand-amber-soft: #FFF8E6;
+    --brand-amber-dark: #D97706;
+    --brand-amber-ledge: #B45309;
+
+    --brand-navy: #1E293B;
+    --brand-navy-mid: #334155;
+    --brand-navy-soft: #EFF3F8;
+    --brand-navy-ledge: #0F172A;
+
+    --brand-white: #FFFFFF;
+
+    /* Neutral Game Surfaces (Light Mode) */
+    --game-bg: #EEF3FA;
+    --game-dot: rgba(30, 41, 59, 0.065);
+    --game-surface: #FFFFFF;
+    --game-surface-alt: #F4F7FC;
+    --game-border: #CBD5E1;
+    --game-border-strong: #94A3B8;
+    --game-card-ledge: rgba(30, 41, 59, 0.12);
+    --game-btn-ledge: #C2CEE0;
+    --game-ink: #1E293B;
+    --game-ink-muted: #52627A;
+  }
+
+  .dark {
+    --game-bg: #0D1424;
+    --game-dot: rgba(255, 255, 255, 0.055);
+    --game-surface: #172136;
+    --game-surface-alt: #1E2B45;
+    --game-border: #2C3D5E;
+    --game-border-strong: #3E537C;
+    --game-card-ledge: rgba(4, 9, 20, 0.7);
+    --game-btn-ledge: #0A101E;
+    --game-ink: #F8FAFC;
+    --game-ink-muted: #9EB0CE;
+
+    --brand-blue-soft: rgba(59, 91, 219, 0.22);
+    --brand-teal-soft: rgba(20, 184, 166, 0.2);
+    --brand-amber-soft: rgba(245, 158, 11, 0.18);
+    --brand-navy-soft: rgba(30, 41, 59, 0.65);
   }
 
   html {
@@ -33,20 +98,296 @@
 
   body {
     font-size: 1.1875rem;
-    background-color: #f6f8fb;
-    color: #0f172a;
-    transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1), color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    background-color: var(--game-bg);
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(59, 91, 219, 0.085) 0%, transparent 38%),
+      radial-gradient(circle at 88% 12%, rgba(20, 184, 166, 0.08) 0%, transparent 36%),
+      radial-gradient(circle at 82% 88%, rgba(245, 158, 11, 0.07) 0%, transparent 40%),
+      radial-gradient(var(--game-dot) 1.5px, transparent 1.5px);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 26px 26px;
+    color: var(--game-ink);
+    transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .dark body {
-    background-color: #0b1120;
-    color: #f1f5f9;
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(59, 91, 219, 0.14) 0%, transparent 40%),
+      radial-gradient(circle at 88% 12%, rgba(20, 184, 166, 0.11) 0%, transparent 38%),
+      radial-gradient(circle at 82% 88%, rgba(245, 158, 11, 0.08) 0%, transparent 42%),
+      radial-gradient(var(--game-dot) 1.5px, transparent 1.5px);
+  }
+
+  h1, h2, h3, .font-game {
+    font-family: var(--font-display);
   }
 }
 
 .font-num {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+   2D CARTOON GAME UI PRIMITIVES (Lightweight CSS Only, GPU Composited)
+   ========================================================================= */
+
+/* Tactile raised cartoon card */
+.gcard {
+  background-color: var(--game-surface);
+  border: 2px solid var(--game-border);
+  border-radius: 1.5rem;
+  box-shadow: 0 5px 0 var(--game-card-ledge);
+}
+
+.gcard-blue {
+  background-color: var(--game-surface);
+  border: 2.5px solid var(--brand-blue);
+  border-radius: 1.5rem;
+  box-shadow: 0 5px 0 var(--brand-blue-ledge);
+}
+
+.gcard-teal {
+  background-color: var(--game-surface);
+  border: 2.5px solid var(--brand-teal);
+  border-radius: 1.5rem;
+  box-shadow: 0 5px 0 var(--brand-teal-ledge);
+}
+
+.gcard-amber {
+  background-color: var(--game-surface);
+  border: 2.5px solid var(--brand-amber);
+  border-radius: 1.5rem;
+  box-shadow: 0 5px 0 var(--brand-amber-ledge);
+}
+
+.gcard-navy {
+  background-color: var(--game-surface);
+  border: 2.5px solid var(--brand-navy);
+  border-radius: 1.5rem;
+  box-shadow: 0 5px 0 var(--brand-navy-ledge);
+}
+.dark .gcard-navy {
+  border-color: #4B6088;
+  box-shadow: 0 5px 0 #090F1D;
+}
+
+/* Tactile HUD Header Card */
+.gheader {
+  background-color: var(--game-surface);
+  border: 2px solid var(--game-border);
+  border-radius: 1.375rem;
+  box-shadow: 0 4px 0 var(--game-card-ledge);
+}
+
+/* Tactile Cartoon Game Buttons */
+.gbtn {
+  position: relative;
+  font-family: var(--font-display);
+  border-width: 2px;
+  border-style: solid;
+  transform: translateY(0);
+  transition: transform 90ms ease, box-shadow 90ms ease, filter 120ms ease, background-color 120ms ease;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.gbtn:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.gbtn:active:not(:disabled) {
+  transform: translateY(3px);
+}
+
+.gbtn:focus-visible {
+  outline: 3px solid var(--brand-blue-light);
+  outline-offset: 2px;
+}
+
+.gbtn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Button Color Variants (Strictly derived from the 5 icon colors) */
+.gbtn-blue {
+  background: linear-gradient(180deg, #5272FA 0%, #3B5BDB 100%);
+  border-color: #2B44B0;
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 #1E328A, inset 0 2px 0 rgba(255, 255, 255, 0.28);
+}
+.gbtn-blue:active:not(:disabled) {
+  box-shadow: 0 1px 0 #1E328A, inset 0 2px 0 rgba(255, 255, 255, 0.22);
+}
+
+.gbtn-teal {
+  background: linear-gradient(180deg, #27CCB9 0%, #14B8A6 100%);
+  border-color: #0F766E;
+  color: #FFFFFF;
+  text-shadow: 0 1px 0 rgba(15, 118, 110, 0.45);
+  box-shadow: 0 4px 0 #0F766E, inset 0 2px 0 rgba(255, 255, 255, 0.32);
+}
+.gbtn-teal:active:not(:disabled) {
+  box-shadow: 0 1px 0 #0F766E, inset 0 2px 0 rgba(255, 255, 255, 0.22);
+}
+
+.gbtn-amber {
+  background: linear-gradient(180deg, #FBBF24 0%, #F59E0B 100%);
+  border-color: #B45309;
+  color: #1E293B;
+  box-shadow: 0 4px 0 #B45309, inset 0 2px 0 rgba(255, 255, 255, 0.42);
+}
+.gbtn-amber:active:not(:disabled) {
+  box-shadow: 0 1px 0 #B45309, inset 0 2px 0 rgba(255, 255, 255, 0.3);
+}
+
+.gbtn-navy {
+  background: linear-gradient(180deg, #334155 0%, #1E293B 100%);
+  border-color: #0F172A;
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 #0F172A, inset 0 2px 0 rgba(255, 255, 255, 0.16);
+}
+.gbtn-navy:active:not(:disabled) {
+  box-shadow: 0 1px 0 #0F172A, inset 0 2px 0 rgba(255, 255, 255, 0.12);
+}
+
+.gbtn-danger {
+  background: linear-gradient(180deg, #F43F5E 0%, #E11D48 100%);
+  border-color: #9F1239;
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 #9F1239, inset 0 2px 0 rgba(255, 255, 255, 0.25);
+}
+.gbtn-danger:active:not(:disabled) {
+  box-shadow: 0 1px 0 #9F1239, inset 0 2px 0 rgba(255, 255, 255, 0.18);
+}
+
+.gbtn-surface {
+  background-color: var(--game-surface);
+  border-color: var(--game-border);
+  color: var(--game-ink);
+  box-shadow: 0 3px 0 var(--game-btn-ledge);
+}
+.gbtn-surface:hover:not(:disabled) {
+  filter: none;
+  background-color: var(--game-surface-alt);
+}
+.gbtn-surface:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--game-btn-ledge);
+}
+
+/* Soft tinted tactile option buttons */
+.gbtn-soft-blue {
+  background-color: var(--brand-blue-soft);
+  border-color: rgba(59, 91, 219, 0.4);
+  color: #2B44B0;
+  box-shadow: 0 3px 0 rgba(59, 91, 219, 0.22);
+}
+.dark .gbtn-soft-blue {
+  color: #A5B4FC;
+  border-color: rgba(92, 124, 250, 0.55);
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.7);
+}
+.gbtn-soft-blue:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(59, 91, 219, 0.22);
+}
+
+.gbtn-soft-teal {
+  background-color: var(--brand-teal-soft);
+  border-color: rgba(20, 184, 166, 0.48);
+  color: #0F766E;
+  box-shadow: 0 3px 0 rgba(15, 118, 110, 0.22);
+}
+.dark .gbtn-soft-teal {
+  color: #5EEAD4;
+  border-color: rgba(45, 212, 191, 0.5);
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.7);
+}
+.gbtn-soft-teal:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(15, 118, 110, 0.22);
+}
+
+.gbtn-soft-amber {
+  background-color: var(--brand-amber-soft);
+  border-color: rgba(245, 158, 11, 0.58);
+  color: #92400E;
+  box-shadow: 0 3px 0 rgba(180, 83, 9, 0.22);
+}
+.dark .gbtn-soft-amber {
+  color: #FCD34D;
+  border-color: rgba(251, 191, 36, 0.5);
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.7);
+}
+.gbtn-soft-amber:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(180, 83, 9, 0.22);
+}
+
+/* Large Hero CTA Modifier */
+.gbtn-lg {
+  box-shadow: 0 5px 0 var(--ledge-color, #1E328A), inset 0 2px 0 rgba(255, 255, 255, 0.3);
+}
+.gbtn-blue.gbtn-lg {
+  --ledge-color: #1E328A;
+}
+.gbtn-teal.gbtn-lg {
+  --ledge-color: #0F766E;
+}
+.gbtn-amber.gbtn-lg {
+  --ledge-color: #B45309;
+}
+.gbtn-navy.gbtn-lg {
+  --ledge-color: #0F172A;
+}
+.gbtn-lg:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--ledge-color, #1E328A), inset 0 2px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* Tactile modal surface */
+.gmodal {
+  background-color: var(--game-surface);
+  border: 2.5px solid var(--game-border);
+  border-radius: 1.75rem;
+  box-shadow: 0 8px 0 var(--game-card-ledge), 0 22px 44px -12px rgba(15, 23, 42, 0.38);
+}
+
+/* Cartoon Game Tile (X.O, MathCross, Sudoku, Crossword tactile feel) */
+.gtile {
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+.gtile:active:not(:disabled) {
+  transform: translateY(2px) scale(0.98);
+}
+
+/* Cartoon Tab Button (Home Screen 4 Games) */
+.gtab {
+  position: relative;
+  font-family: var(--font-display);
+  border-width: 2.5px;
+  border-style: solid;
+  border-radius: 1.25rem;
+  transition: transform 100ms ease, box-shadow 100ms ease;
+  touch-action: manipulation;
+}
+.gtab:active {
+  transform: translateY(3px);
+}
+
+/* =========================================================================
+   SNAPPY MICRO-ANIMATIONS (Compositor-Only transform & opacity)
+   ========================================================================= */
+
+@keyframes screen-enter {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: none; }
+}
+
+.animate-screen-enter {
+  animation: screen-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @keyframes subtle-shake {
@@ -62,8 +403,8 @@
 }
 
 @keyframes cell-pop {
-  0% { transform: scale(0.92); }
-  60% { transform: scale(1.05); }
+  0% { transform: scale(0.9); }
+  60% { transform: scale(1.06); }
   100% { transform: scale(1); }
 }
 
@@ -86,6 +427,7 @@
   100% { transform: translate(-50%, -50%) rotate(360deg); }
 }
 
+/* PRESERVED: User-requested off-white start & extended deeper black end */
 .daily-orbit-gradient {
   background: conic-gradient(
     from 0deg,
@@ -108,13 +450,13 @@
 }
 
 @keyframes xo-place {
-  0% { opacity: 0; transform: scale(0.72); }
-  70% { opacity: 1; transform: scale(1.04); }
+  0% { opacity: 0; transform: scale(0.68); }
+  70% { opacity: 1; transform: scale(1.07); }
   100% { opacity: 1; transform: scale(1); }
 }
 
 .animate-xo-place {
-  animation: xo-place 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: xo-place 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes xo-vanish {
@@ -136,6 +478,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-screen-enter,
   .animate-shake,
   .animate-cell-pop,
   .animate-victory-check,

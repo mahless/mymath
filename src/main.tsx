@@ -31,18 +31,18 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen w-full items-center justify-center bg-[#f6f8fb] p-6 text-center dark:bg-[#0b1120]">
-          <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+        <div className="flex min-h-screen w-full items-center justify-center bg-[#EEF3FA] p-6 text-center dark:bg-[#0D1424]">
+          <div className="gcard w-full max-w-sm p-6">
+            <h1 className="font-game text-lg font-extrabold text-[#1E293B] dark:text-white">
               حدث خلل مؤقت في العرض
             </h1>
-            <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="mt-2 text-xs font-medium leading-relaxed text-[#52627A] dark:text-[#9EB0CE]">
               يمكنك إعادة تحميل التطبيق لتحديث الصفحة واستعادة عمل اللعبة بشكل طبيعي.
             </p>
             <button
               type="button"
               onClick={this.handleReload}
-              className="mt-5 min-h-[46px] w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-700"
+              className="gbtn gbtn-blue mt-5 min-h-[48px] w-full rounded-2xl px-4 py-2.5 text-sm font-extrabold"
             >
               إعادة تحميل التطبيق
             </button>

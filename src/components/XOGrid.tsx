@@ -32,7 +32,7 @@ const MarkIcon: React.FC<{ mark: XOMark; size: 3 | 4; faded?: boolean }> = ({
         <path
           d="M10 10L30 30M30 10L10 30"
           stroke="currentColor"
-          strokeWidth={4.2}
+          strokeWidth={5.2}
           strokeLinecap="round"
         />
       </svg>
@@ -51,7 +51,7 @@ const MarkIcon: React.FC<{ mark: XOMark; size: 3 | 4; faded?: boolean }> = ({
         cy="20"
         r="11"
         stroke="currentColor"
-        strokeWidth={4.2}
+        strokeWidth={5.2}
         strokeLinecap="round"
       />
     </svg>
@@ -118,55 +118,55 @@ export const XOGrid: React.FC<XOGridProps> = ({
             (!mustSelectPiece || selectedPieceIndex !== null);
           const canClick = canClickEmpty || isOwnSelectable;
 
-          let tileClasses = `group relative aspect-square flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${tileRadius} `;
+          let tileClasses = `gtile group relative aspect-square flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B5BDB] ${tileRadius} `;
 
           if (isWinning) {
             tileClasses +=
-              'bg-emerald-50/95 text-emerald-700 border-2 border-emerald-400 shadow-md shadow-emerald-500/15 scale-[1.03] z-10 dark:bg-emerald-950/75 dark:text-emerald-300 dark:border-emerald-500 ';
+              'bg-[#FFF8E6] text-[#B45309] border-[2.5px] border-[#F59E0B] shadow-[0_4px_0_#B45309] scale-[1.04] z-10 dark:bg-[#F59E0B]/22 dark:text-[#FCD34D] dark:border-[#FBBF24] ';
           } else if (isPieceSelected) {
-            tileClasses += `bg-yellow-50/95 border-2 border-yellow-400 ring-2 ring-yellow-400/50 shadow-md shadow-yellow-400/20 scale-[1.02] z-10 cursor-pointer dark:bg-yellow-950/55 dark:border-yellow-400 dark:ring-yellow-400/45 ${
+            tileClasses += `bg-yellow-50/95 border-2 border-yellow-400 ring-2 ring-yellow-400/50 shadow-[0_4px_0_rgba(202,138,4,0.45)] scale-[1.03] z-10 cursor-pointer dark:bg-yellow-950/55 dark:border-yellow-400 dark:ring-yellow-400/45 ${
               cell === 'X'
-                ? 'text-indigo-600 dark:text-indigo-300 '
-                : 'text-rose-600 dark:text-rose-300 '
+                ? 'text-[#3B5BDB] dark:text-[#748FFC] '
+                : 'text-[#0D9488] dark:text-[#2DD4BF] '
             }`;
           } else if (isHintedRemove) {
-            tileClasses += `bg-yellow-50/70 border-2 border-dashed border-yellow-400 cursor-pointer hover:bg-yellow-50 active:scale-[0.97] dark:bg-yellow-950/40 dark:border-yellow-400 ${
+            tileClasses += `bg-yellow-50/75 border-2 border-dashed border-yellow-400 cursor-pointer hover:bg-yellow-50 dark:bg-yellow-950/40 dark:border-yellow-400 ${
               cell === 'X'
-                ? 'text-indigo-600 dark:text-indigo-300 '
-                : 'text-rose-600 dark:text-rose-300 '
+                ? 'text-[#3B5BDB] dark:text-[#748FFC] '
+                : 'text-[#0D9488] dark:text-[#2DD4BF] '
             }`;
           } else if (isExpiring) {
             tileClasses +=
-              'animate-xo-expiring bg-amber-50/90 text-amber-700/80 border-2 border-dashed border-amber-500 dark:bg-amber-950/50 dark:text-amber-300/80 dark:border-amber-400 ';
+              'animate-xo-expiring bg-[#FFF8E6] text-[#B45309]/85 border-2 border-dashed border-[#F59E0B] dark:bg-[#F59E0B]/18 dark:text-[#FCD34D]/85 dark:border-[#FBBF24] ';
           } else if (cell === 'X') {
-            tileClasses += `bg-indigo-50/85 text-indigo-600 border border-indigo-200/90 dark:bg-indigo-950/55 dark:text-indigo-300 dark:border-indigo-700/75 ${
-              isLastMove ? 'ring-2 ring-indigo-500/40 shadow-xs dark:ring-indigo-400/45 ' : ''
+            tileClasses += `bg-[#EEF2FF] text-[#3B5BDB] border-2 border-[#3B5BDB]/55 shadow-[0_3.5px_0_rgba(59,91,219,0.28)] dark:bg-[#3B5BDB]/24 dark:text-[#93A8FF] dark:border-[#5C7CFA]/65 dark:shadow-[0_3.5px_0_#0A101E] ${
+              isLastMove ? 'ring-2 ring-[#3B5BDB]/45 dark:ring-[#748FFC]/55 ' : ''
             }${
               isOwnSelectable
-                ? 'cursor-pointer hover:border-yellow-400 hover:bg-yellow-50/40 active:scale-[0.97] dark:hover:border-yellow-400/80 dark:hover:bg-yellow-950/30 '
+                ? 'cursor-pointer hover:border-yellow-400 hover:bg-yellow-50/60 dark:hover:border-yellow-400/80 dark:hover:bg-yellow-950/30 '
                 : ''
             }`;
           } else if (cell === 'O') {
-            tileClasses += `bg-rose-50/85 text-rose-600 border border-rose-200/90 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-700/75 ${
-              isLastMove ? 'ring-2 ring-rose-500/40 shadow-xs dark:ring-rose-400/45 ' : ''
+            tileClasses += `bg-[#E6FAF7] text-[#0D9488] border-2 border-[#14B8A6]/65 shadow-[0_3.5px_0_rgba(15,118,110,0.28)] dark:bg-[#14B8A6]/22 dark:text-[#5EEAD4] dark:border-[#2DD4BF]/60 dark:shadow-[0_3.5px_0_#0A101E] ${
+              isLastMove ? 'ring-2 ring-[#14B8A6]/50 dark:ring-[#2DD4BF]/55 ' : ''
             }${
               isOwnSelectable
-                ? 'cursor-pointer hover:border-yellow-400 hover:bg-yellow-50/40 active:scale-[0.97] dark:hover:border-yellow-400/80 dark:hover:bg-yellow-950/30 '
+                ? 'cursor-pointer hover:border-yellow-400 hover:bg-yellow-50/60 dark:hover:border-yellow-400/80 dark:hover:bg-yellow-950/30 '
                 : ''
             }`;
           } else if (isHinted) {
             tileClasses +=
-              'bg-amber-50/70 text-amber-600 border-2 border-amber-400 ring-2 ring-amber-400/25 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-400 ';
+              'bg-[#FFF8E6] text-[#B45309] border-2 border-[#F59E0B] ring-2 ring-[#F59E0B]/30 shadow-[0_3px_0_rgba(180,83,9,0.25)] dark:bg-[#F59E0B]/18 dark:text-[#FCD34D] dark:border-[#FBBF24] ';
           } else if (canClickEmpty) {
             tileClasses +=
-              'bg-slate-50/75 border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/45 active:scale-[0.97] dark:bg-slate-800/50 dark:border-slate-700/90 dark:hover:border-indigo-500 dark:hover:bg-indigo-950/35 ';
+              'bg-[#F4F7FC] border-2 border-[#CBD5E1] shadow-[0_3.5px_0_var(--game-btn-ledge)] hover:border-[#3B5BDB]/65 hover:bg-[#EEF2FF]/70 dark:bg-[#1E2B45] dark:border-[#2C3D5E] dark:hover:border-[#5C7CFA] dark:hover:bg-[#3B5BDB]/18 ';
           } else {
             tileClasses +=
-              'bg-slate-50/50 border border-slate-200/80 dark:bg-slate-800/35 dark:border-slate-700/70 ';
+              'bg-[#F4F7FC]/75 border-2 border-[#CBD5E1]/80 dark:bg-[#131C30] dark:border-[#2C3D5E]/80 ';
           }
 
           if (isSelected && !isWinning && !isPieceSelected) {
-            tileClasses += 'ring-2 ring-indigo-500 dark:ring-indigo-400 ';
+            tileClasses += 'ring-2 ring-[#3B5BDB] dark:ring-[#5C7CFA] ';
           }
 
           const stateDesc = cell
@@ -211,8 +211,8 @@ export const XOGrid: React.FC<XOGridProps> = ({
                   aria-hidden="true"
                   className={`animate-xo-vanish pointer-events-none absolute inset-0 flex items-center justify-center ${
                     justRemovedMark === 'X'
-                      ? 'text-indigo-400 dark:text-indigo-400'
-                      : 'text-rose-400 dark:text-rose-400'
+                      ? 'text-[#3B5BDB] dark:text-[#748FFC]'
+                      : 'text-[#14B8A6] dark:text-[#2DD4BF]'
                   }`}
                 >
                   <MarkIcon mark={justRemovedMark} size={game.size} faded />
@@ -221,8 +221,8 @@ export const XOGrid: React.FC<XOGridProps> = ({
                 <span
                   className={`pointer-events-none opacity-0 transition-opacity duration-150 group-hover:opacity-100 ${
                     game.turn === 'X'
-                      ? 'text-indigo-500 dark:text-indigo-400'
-                      : 'text-rose-500 dark:text-rose-400'
+                      ? 'text-[#3B5BDB] dark:text-[#748FFC]'
+                      : 'text-[#14B8A6] dark:text-[#2DD4BF]'
                   }`}
                 >
                   <MarkIcon mark={game.turn} size={game.size} faded />
@@ -232,10 +232,10 @@ export const XOGrid: React.FC<XOGridProps> = ({
               {isLastMove && cell && (
                 <span
                   aria-hidden="true"
-                  className={`absolute top-1.5 left-1.5 h-1.5 w-1.5 rounded-full ${
+                  className={`absolute top-1.5 left-1.5 h-2 w-2 rounded-full ${
                     cell === 'X'
-                      ? 'bg-indigo-500 dark:bg-indigo-300'
-                      : 'bg-rose-500 dark:bg-rose-300'
+                      ? 'bg-[#3B5BDB] dark:bg-[#748FFC]'
+                      : 'bg-[#14B8A6] dark:bg-[#2DD4BF]'
                   }`}
                 />
               )}
@@ -250,7 +250,7 @@ export const XOGrid: React.FC<XOGridProps> = ({
               {isExpiring && (
                 <span
                   aria-hidden="true"
-                  className="animate-xo-expiring absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-500"
+                  className="animate-xo-expiring absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#F59E0B]"
                 />
               )}
             </button>

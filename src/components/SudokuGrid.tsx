@@ -90,10 +90,10 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
           return (
           <div
             key={boxIdx}
-            className={`grid rounded-2xl transition-colors ${
+            className={`grid rounded-2xl border-2 transition-colors ${
               isBoxComplete
-                ? 'bg-emerald-50/80 ring-1 ring-emerald-300/80 dark:bg-emerald-950/35 dark:ring-emerald-700/60'
-                : 'bg-slate-100/75 dark:bg-slate-800/45'
+                ? 'border-[#14B8A6]/60 bg-[#E6FAF7]/90 dark:border-[#2DD4BF]/50 dark:bg-[#14B8A6]/18'
+                : 'border-[#CBD5E1]/70 bg-[#EFF3F8] dark:border-[#2C3D5E] dark:bg-[#131C30]'
             } ${
               size === 9 ? 'gap-0.5 p-1 sm:gap-1 sm:p-1.5' : 'gap-1 p-1.5 sm:gap-1.5 sm:p-2'
             }`}
@@ -128,38 +128,39 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
                 rawVal === selectedVal &&
                 !isWrong;
 
-              let tileClasses = `relative aspect-square flex items-center justify-center font-num font-bold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${tileRadius} ${tileTextSize} `;
+              let tileClasses = `gtile relative aspect-square flex items-center justify-center font-num font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14B8A6] ${tileRadius} ${tileTextSize} `;
+              const shadowClass = size === 9 ? 'shadow-[0_1.5px_0_' : 'shadow-[0_2.5px_0_';
 
               if (isWrong) {
                 tileClasses +=
-                  'animate-shake bg-rose-50 text-rose-700 border-2 border-rose-400 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-500 ';
+                  'animate-shake bg-rose-50 text-rose-700 border-2 border-rose-500 shadow-[0_2px_0_rgba(225,29,72,0.3)] dark:bg-rose-950 dark:text-rose-200 dark:border-rose-400 ';
               } else if (isSelected) {
                 tileClasses += inCompletedUnit
-                  ? 'bg-emerald-100/90 text-emerald-900 border-2 border-indigo-600 shadow-md shadow-emerald-500/15 scale-[1.03] z-20 dark:bg-emerald-950/80 dark:text-emerald-200 dark:border-indigo-400 '
+                  ? 'bg-[#E6FAF7] text-[#0F766E] border-2 border-[#0F766E] shadow-[0_3px_0_#0F766E] scale-[1.04] z-20 dark:bg-[#14B8A6]/30 dark:text-[#5EEAD4] dark:border-[#2DD4BF] '
                   : cell.given
-                    ? 'bg-indigo-100 text-indigo-900 border-2 border-indigo-600 ring-2 ring-indigo-500/25 scale-[1.03] z-20 dark:bg-indigo-950 dark:text-indigo-200 dark:border-indigo-400 '
-                    : 'bg-white text-indigo-700 border-2 border-indigo-600 shadow-md shadow-indigo-500/15 scale-[1.04] z-20 dark:bg-slate-900 dark:text-indigo-300 dark:border-indigo-400 ';
+                    ? 'bg-[#E6FAF7] text-[#0F766E] border-2 border-[#0D9488] ring-2 ring-[#14B8A6]/30 scale-[1.04] z-20 dark:bg-[#14B8A6]/25 dark:text-[#5EEAD4] dark:border-[#2DD4BF] '
+                    : 'bg-white text-[#0D9488] border-2 border-[#0D9488] shadow-[0_3px_0_#0F766E] scale-[1.05] z-20 dark:bg-[#172136] dark:text-[#2DD4BF] dark:border-[#2DD4BF] ';
               } else if (inCompletedUnit) {
                 tileClasses += cell.given
-                  ? 'bg-emerald-100/80 text-emerald-950 border border-emerald-300/90 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-700/70 '
-                  : 'bg-emerald-50/95 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/55 dark:text-emerald-300 dark:border-emerald-700/70 ';
+                  ? `bg-[#CCF4EE] text-[#115E59] border border-[#14B8A6]/70 ${shadowClass}rgba(15,118,110,0.22)] dark:bg-[#14B8A6]/25 dark:text-[#99F6E4] dark:border-[#2DD4BF]/50 `
+                  : `bg-[#E6FAF7] text-[#0F766E] border border-[#14B8A6]/60 ${shadowClass}rgba(15,118,110,0.18)] dark:bg-[#14B8A6]/18 dark:text-[#5EEAD4] dark:border-[#2DD4BF]/45 `;
               } else if (isSameDigit) {
                 tileClasses +=
-                  'bg-sky-100/90 text-sky-900 border border-sky-300 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-700 ';
+                  `bg-[#EEF2FF] text-[#2B44B0] border border-[#3B5BDB]/65 ${shadowClass}rgba(59,91,219,0.2)] dark:bg-[#3B5BDB]/28 dark:text-[#C7D2FE] dark:border-[#5C7CFA]/60 `;
               } else if (cell.given) {
                 tileClasses += isRelated
-                  ? 'bg-indigo-100/80 text-slate-900 border border-indigo-200 dark:bg-indigo-950/70 dark:text-slate-100 dark:border-indigo-800 '
-                  : 'bg-slate-100 text-slate-800 border border-slate-300/80 dark:bg-[#182235] dark:text-slate-100 dark:border-slate-700 ';
+                  ? `bg-[#D7F2EE]/70 text-[#1E293B] border border-[#14B8A6]/40 ${shadowClass}rgba(15,118,110,0.16)] dark:bg-[#14B8A6]/16 dark:text-slate-100 dark:border-[#2DD4BF]/35 `
+                  : `bg-[#E3E9F3] text-[#1E293B] border border-[#CBD5E1] ${shadowClass}#C2CEE0] dark:bg-[#1E2B45] dark:text-slate-100 dark:border-[#3E537C] dark:shadow-[0_1.5px_0_#0A101E] `;
               } else if (isRelated) {
                 tileClasses +=
-                  'bg-indigo-50/85 text-indigo-800 border border-indigo-200/90 dark:bg-indigo-950/45 dark:text-indigo-200 dark:border-indigo-800/80 ';
+                  `bg-[#E6FAF7]/75 text-[#0F766E] border border-[#14B8A6]/45 ${shadowClass}rgba(15,118,110,0.15)] dark:bg-[#14B8A6]/14 dark:text-[#99F6E4] dark:border-[#2DD4BF]/35 `;
               } else {
                 tileClasses +=
-                  'bg-white text-indigo-700 border border-slate-200/95 shadow-2xs hover:border-indigo-300 dark:bg-slate-900 dark:text-indigo-300 dark:border-slate-700 dark:hover:border-indigo-500 ';
+                  `bg-white text-[#3B5BDB] border border-[#CBD5E1] ${shadowClass}var(--game-btn-ledge)] hover:border-[#14B8A6] dark:bg-[#172136] dark:text-[#748FFC] dark:border-[#2C3D5E] dark:hover:border-[#2DD4BF] `;
               }
 
               if (isHinted && !cell.given) {
-                tileClasses += 'ring-1 ring-amber-400/80 ';
+                tileClasses += 'ring-2 ring-[#F59E0B] ';
               }
 
               const cellNotes = !hasValue && !cell.given ? notes?.[cell.index] ?? [] : [];
@@ -210,8 +211,8 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
                             className={
                               activeNote
                                 ? matchesSelected
-                                  ? 'font-extrabold text-indigo-700 dark:text-indigo-300'
-                                  : 'text-slate-500 dark:text-slate-400'
+                                  ? 'font-extrabold text-[#3B5BDB] dark:text-[#748FFC]'
+                                  : 'text-[#52627A] dark:text-slate-400'
                                 : 'opacity-0'
                             }
                           >
@@ -226,7 +227,7 @@ export const SudokuGrid: React.FC<SudokuGridProps> = ({
                   {isHinted && !cell.given && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-1 left-1 h-1.5 w-1.5 rounded-full bg-amber-500"
+                      className="absolute top-1 left-1 h-1.5 w-1.5 rounded-full bg-[#F59E0B]"
                     />
                   )}
                 </button>

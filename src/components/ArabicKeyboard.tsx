@@ -23,13 +23,13 @@ export const ArabicKeyboard: React.FC<ArabicKeyboardProps> = ({
   onBackspace,
 }) => {
   const keyClass =
-    'flex min-h-[36px] sm:min-h-[38px] items-center justify-center bg-white text-sm sm:text-base font-bold text-slate-900 transition hover:bg-indigo-50 hover:text-indigo-700 active:bg-indigo-100 disabled:bg-slate-50 disabled:text-slate-400 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 dark:active:bg-slate-700 dark:disabled:bg-slate-900/70 dark:disabled:text-slate-600';
+    'flex min-h-[36px] sm:min-h-[38px] items-center justify-center bg-white text-sm sm:text-base font-bold text-[#1E293B] transition hover:bg-[#EEF2FF] hover:text-[#3B5BDB] active:bg-[#3B5BDB]/15 disabled:bg-[#F4F7FC] disabled:text-slate-400 dark:bg-[#172136] dark:text-slate-100 dark:hover:bg-[#1E2B45] dark:hover:text-[#93A8FF] dark:active:bg-[#3B5BDB]/30 dark:disabled:bg-[#131C30] dark:disabled:text-slate-600';
 
   return (
     <div
       dir="ltr"
       data-testid="arabic-keyboard"
-      className="mx-auto w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-200/90 shadow-xs dark:border-slate-700/80 dark:bg-slate-700/80"
+      className="mx-auto w-full max-w-lg overflow-hidden rounded-2xl border-2 border-[#CBD5E1] bg-[#CBD5E1] shadow-[0_4px_0_var(--game-card-ledge)] dark:border-[#2C3D5E] dark:bg-[#2C3D5E]"
     >
       <div className="space-y-[1px]">
         {/* Row 1 (11 keys L→R) */}
@@ -88,7 +88,7 @@ export const ArabicKeyboard: React.FC<ArabicKeyboardProps> = ({
             data-testid="kbd-backspace"
             onClick={onBackspace}
             aria-label="حذف حرف"
-            className="flex min-h-[36px] items-center justify-center bg-slate-50 text-slate-700 transition hover:bg-rose-50 hover:text-rose-700 active:bg-rose-100 disabled:text-slate-300 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-rose-950/60 dark:hover:text-rose-300 dark:disabled:text-slate-600 sm:min-h-[38px]"
+            className="flex min-h-[36px] items-center justify-center bg-[#EFF3F8] text-[#1E293B] transition hover:bg-[#FFF8E6] hover:text-[#B45309] active:bg-[#F59E0B]/20 disabled:text-slate-300 dark:bg-[#1E2B45] dark:text-slate-200 dark:hover:bg-[#F59E0B]/20 dark:hover:text-[#FBBF24] dark:disabled:text-slate-600 sm:min-h-[38px]"
           >
             <Delete className="h-4 w-4 shrink-0 sm:h-[18px] sm:w-[18px]" aria-hidden="true" />
           </button>
