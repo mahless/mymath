@@ -1136,7 +1136,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       inputMode="text"
                       autoComplete="off"
                       maxLength={6}
-                      placeholder="AB4K9M"
+                      placeholder="------"
                       value={joinCode}
                       onChange={(e) => {
                         onClearOnlineError?.();
