@@ -1,0 +1,164 @@
+{
+  "entities": {
+    "XORoom": {
+      "title": "XORoom",
+      "description": "Real-time multiplayer X.O game room synced between two authenticated players using a 6-character uppercase room code.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$",
+          "description": "Unique 6-character uppercase room code matching the document ID."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "playing", "round_over", "series_over", "abandoned"],
+          "description": "Current lifecycle state of the online room."
+        },
+        "variant": {
+          "type": "string",
+          "enum": ["classic3", "infinity3", "classic4"],
+          "description": "Selected X.O board variant."
+        },
+        "seriesFormat": {
+          "type": "string",
+          "enum": ["open", "bo3", "bo5"],
+          "description": "Selected match series format."
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the room creator (plays as X)."
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Public display name of the host player (no email/PII)."
+        },
+        "guestUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the joining player (plays as O), or null while waiting."
+        },
+        "guestName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Public display name of the joining player (no email/PII), or null while waiting."
+        },
+        "board": {
+          "type": "array",
+          "description": "Flattened board array of length 9 (3x3) or 16 (4x4), each cell '', 'X', or 'O'."
+        },
+        "turn": {
+          "type": "string",
+          "enum": ["X", "O"],
+          "description": "Mark allowed to play the next move."
+        },
+        "startingMark": {
+          "type": "string",
+          "enum": ["X", "O"],
+          "description": "Mark that started the current round."
+        },
+        "xQueue": {
+          "type": "array",
+          "description": "Ordered cell indices occupied by X (max 3 in infinity3, max 16 otherwise)."
+        },
+        "oQueue": {
+          "type": "array",
+          "description": "Ordered cell indices occupied by O (max 3 in infinity3, max 16 otherwise)."
+        },
+        "moveCount": {
+          "type": "integer",
+          "description": "Monotonically increasing move counter for the current round."
+        },
+        "lastMoveIndex": {
+          "type": "integer",
+          "description": "Index of the most recently placed mark, or -1."
+        },
+        "lastRemovedIndex": {
+          "type": "integer",
+          "description": "Index of the piece removed in infinity3 on the last move, or -1."
+        },
+        "lastRemovedMark": {
+          "type": "string",
+          "enum": ["", "X", "O"],
+          "description": "Mark of the piece removed on the last move, or empty string."
+        },
+        "winner": {
+          "type": "string",
+          "enum": ["", "X", "O", "draw"],
+          "description": "Winner of the current round, or empty string while in progress."
+        },
+        "winningLine": {
+          "type": "array",
+          "description": "Cell indices forming the winning line (0 to 4 integers)."
+        },
+        "xWins": {
+          "type": "integer",
+          "description": "Total round wins for X in the current series."
+        },
+        "oWins": {
+          "type": "integer",
+          "description": "Total round wins for O in the current series."
+        },
+        "draws": {
+          "type": "integer",
+          "description": "Total drawn rounds in the current series."
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Current round number starting at 1."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest room mutation."
+        }
+      },
+      "required": [
+        "roomCode",
+        "status",
+        "variant",
+        "seriesFormat",
+        "hostUid",
+        "hostName",
+        "guestUid",
+        "guestName",
+        "board",
+        "turn",
+        "startingMark",
+        "xQueue",
+        "oQueue",
+        "moveCount",
+        "lastMoveIndex",
+        "lastRemovedIndex",
+        "lastRemovedMark",
+        "winner",
+        "winningLine",
+        "xWins",
+        "oWins",
+        "draws",
+        "roundNumber",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/xo_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/XORoom" },
+      "description": "Active and recent real-time online X.O match rooms keyed by 6-character uppercase room code."
+    }
+  }
+}

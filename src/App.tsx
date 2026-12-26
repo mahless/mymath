@@ -6,8 +6,28 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { StatsModal } from './components/StatsModal';
 import { SudokuPlayView } from './components/SudokuPlayView';
+import { onAuthStateChanged } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import { TitleScreen } from './components/TitleScreen';
+import { XOOnlineView } from './components/XOOnlineView';
 import { XOPlayView } from './components/XOPlayView';
+import { auth } from './firebase/config';
+import {
+  extractRoomCodeFromSearch,
+  getPlayerMarkInRoom,
+} from './engine/xoOnline';
+import type { XORoomData } from './engine/xoOnline';
+import {
+  OnlineRoomError,
+  createOnlineXORoom,
+  ensureOnlineAuthUser,
+  joinOnlineXORoom,
+  leaveOnlineXORoom,
+  resetOnlineSeries,
+  startNextOnlineRound,
+  submitOnlineXOMove,
+  subscribeToOnlineXORoom,
+} from './services/xoOnlineService';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
   CROSSWORD_DIFFICULTY_META,
@@ -181,6 +201,18 @@ export default function App() {
   const [xoSelectedCellIndex, setXOSelectedCellIndex] = useState<number | null>(null);
   const [xoAIThinking, setXOAIThinking] = useState(false);
 
+  // Online X.O Multiplayer state
+  const [onlineUser, setOnlineUser] = useState<User | null>(null);
+  const [onlineBusy, setOnlineBusy] = useState(false);
+  const [onlineError, setOnlineError] = useState<string | null>(null);
+  const [initialJoinCode, setInitialJoinCode] = useState<string>('');
+  const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
+  const [activeRoom, setActiveRoom] = useState<XORoomData | null>(null);
+  const [onlineSubmittingMove, setOnlineSubmittingMove] = useState(false);
+  const [onlineViewError, setOnlineViewError] = useState<string | null>(null);
+  const prevRoomMoveCountRef = useRef<number>(-1);
+  const prevRoomStatusRef = useRef<string>('');
+
   const [victorySummary, setVictorySummary] = useState<{
     score: number;
     accuracy: number;
@@ -207,6 +239,82 @@ export default function App() {
       setOfflineBannerDismissed(false);
     }
   }, [isOnline]);
+
+  // Firebase Auth listener for online multiplayer (automatic anonymous guest session)
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setOnlineUser(user);
+    });
+    return unsub;
+  }, []);
+
+  // Pre-authenticate anonymously in the background when user opens Online mode
+  useEffect(() => {
+    if (activeHomeTab !== 'xo' || xoConfig.mode !== 'online' || onlineUser) return;
+    void ensureOnlineAuthUser()
+      .then((user) => setOnlineUser(user))
+      .catch(() => {
+        // Retry automatically when the user taps Create or Join
+      });
+  }, [activeHomeTab, xoConfig.mode, onlineUser]);
+
+  // Detect shared online room invite (?room=CODE) on first load
+  useEffect(() => {
+    const code = extractRoomCodeFromSearch(window.location.search);
+    if (!code) return;
+    setInitialJoinCode(code);
+    setActiveHomeTab('xo');
+    setXOConfig((prev) => ({ ...prev, mode: 'online', playerMark: 'X' }));
+  }, []);
+
+  // Live Firestore room subscription when inside an online room
+  useEffect(() => {
+    if (!activeRoomCode || !onlineUser) return;
+    prevRoomMoveCountRef.current = -1;
+    prevRoomStatusRef.current = '';
+
+    const unsub = subscribeToOnlineXORoom(
+      activeRoomCode,
+      (room) => {
+        setActiveRoom(room);
+        if (!room) return;
+
+        const prevCount = prevRoomMoveCountRef.current;
+        const prevStatus = prevRoomStatusRef.current;
+        const myMark = getPlayerMarkInRoom(room, onlineUser.uid);
+        const hapticsOn = settings.hapticsEnabled ?? true;
+
+        if (prevStatus === 'waiting' && room.status === 'playing') {
+          playEquationSolvedSound(settings.soundEnabled);
+          triggerHaptic('success', hapticsOn);
+        } else if (prevCount >= 0 && room.moveCount > prevCount) {
+          if (room.winner === 'draw') {
+            playEquationSolvedSound(settings.soundEnabled);
+            triggerHaptic('success', hapticsOn);
+          } else if (room.winner === 'X' || room.winner === 'O') {
+            if (room.winner === myMark) {
+              playVictorySound(settings.soundEnabled);
+              triggerHaptic('victory', hapticsOn);
+            } else {
+              playErrorSound(settings.soundEnabled);
+              triggerHaptic('error', hapticsOn);
+            }
+          } else {
+            playTapSound(settings.soundEnabled);
+            triggerHaptic('tap', hapticsOn);
+          }
+        }
+
+        prevRoomMoveCountRef.current = room.moveCount;
+        prevRoomStatusRef.current = room.status;
+      },
+      () => {
+        setOnlineViewError('حدث خلل في الاتصال بالغرفة، تحقق من الإنترنت.');
+      }
+    );
+
+    return unsub;
+  }, [activeRoomCode, onlineUser, settings.soundEnabled, settings.hapticsEnabled]);
 
   const todayStr = useMemo(() => getTodayDateString(), []);
   const [dailyWorkoutSession, setDailyWorkoutSession] = useState<DailyWorkoutSession | null>(null);
@@ -746,6 +854,124 @@ export default function App() {
     },
     [ensurePlayerReady, xoConfig, pushHistoryLayer, refreshLibraryData]
   );
+
+  const handleCreateOnlineRoom = useCallback(async () => {
+    setOnlineError(null);
+    setOnlineViewError(null);
+    setOnlineBusy(true);
+    try {
+      const user = onlineUser ?? (await ensureOnlineAuthUser());
+      setOnlineUser(user);
+      const code = await createOnlineXORoom({
+        user,
+        playerName: settings.playerName,
+        variant: xoConfig.variant,
+        seriesFormat: xoConfig.seriesFormat,
+      });
+      setActiveRoomCode(code);
+      setActiveRoom(null);
+      window.history.replaceState(window.history.state, '', `/?room=${code}`);
+    } catch (error) {
+      if (error instanceof OnlineRoomError) {
+        setOnlineError(error.messageAr);
+      } else {
+        setOnlineError('تعذر إنشاء الغرفة، تحقق من اتصالك بالإنترنت وحاول مجدداً.');
+      }
+    } finally {
+      setOnlineBusy(false);
+    }
+  }, [onlineUser, settings.playerName, xoConfig.variant, xoConfig.seriesFormat]);
+
+  const handleJoinOnlineRoom = useCallback(
+    async (rawCode: string) => {
+      setOnlineError(null);
+      setOnlineViewError(null);
+      setOnlineBusy(true);
+      try {
+        const user = onlineUser ?? (await ensureOnlineAuthUser());
+        setOnlineUser(user);
+        const room = await joinOnlineXORoom({
+          user,
+          playerName: settings.playerName,
+          rawCode,
+        });
+        setActiveRoom(room);
+        setActiveRoomCode(room.roomCode);
+        window.history.replaceState(window.history.state, '', `/?room=${room.roomCode}`);
+      } catch (error) {
+        if (error instanceof OnlineRoomError) {
+          setOnlineError(error.messageAr);
+        } else {
+          setOnlineError('تعذر الانضمام إلى الغرفة، تحقق من الرمز واتصالك بالإنترنت.');
+        }
+      } finally {
+        setOnlineBusy(false);
+      }
+    },
+    [onlineUser, settings.playerName]
+  );
+
+  const handleSubmitOnlineMove = useCallback(
+    async (targetIndex: number, removeIndex?: number) => {
+      if (!activeRoomCode || !onlineUser || onlineSubmittingMove) return;
+      setOnlineViewError(null);
+      setOnlineSubmittingMove(true);
+      try {
+        await submitOnlineXOMove({
+          roomCode: activeRoomCode,
+          actorUid: onlineUser.uid,
+          targetIndex,
+          removeIndex,
+        });
+      } catch (error) {
+        if (error instanceof OnlineRoomError) {
+          setOnlineViewError(error.messageAr);
+        } else {
+          setOnlineViewError('تعذر إرسال النقلة، حاول مرة أخرى.');
+        }
+      } finally {
+        setOnlineSubmittingMove(false);
+      }
+    },
+    [activeRoomCode, onlineUser, onlineSubmittingMove]
+  );
+
+  const handleNextOnlineRound = useCallback(async () => {
+    if (!activeRoomCode) return;
+    setOnlineViewError(null);
+    try {
+      await startNextOnlineRound(activeRoomCode);
+    } catch {
+      setOnlineViewError('تعذر بدء الجولة التالية.');
+    }
+  }, [activeRoomCode]);
+
+  const handleResetOnlineSeries = useCallback(async () => {
+    if (!activeRoomCode) return;
+    setOnlineViewError(null);
+    try {
+      await resetOnlineSeries(activeRoomCode);
+    } catch {
+      setOnlineViewError('تعذر بدء سلسلة جديدة.');
+    }
+  }, [activeRoomCode]);
+
+  const handleLeaveOnlineRoom = useCallback(async () => {
+    const roomToLeave = activeRoom;
+    const uid = onlineUser?.uid;
+    setActiveRoomCode(null);
+    setActiveRoom(null);
+    setOnlineViewError(null);
+    setInitialJoinCode('');
+    window.history.replaceState(window.history.state, '', '/');
+    if (roomToLeave && uid) {
+      try {
+        await leaveOnlineXORoom(roomToLeave, uid);
+      } catch {
+        // Ignore cleanup errors on exit
+      }
+    }
+  }, [activeRoom, onlineUser]);
 
   const findFirstEmptyCrosswordCell = (
     p: CrosswordPuzzle,
@@ -3016,7 +3242,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen w-full selection:bg-indigo-200 selection:text-indigo-900 dark:selection:bg-indigo-900 dark:selection:text-indigo-100">
-      {isTitleVisible ? (
+      {activeRoomCode && onlineUser ? (
+        <XOOnlineView
+          room={activeRoom}
+          roomCode={activeRoomCode}
+          currentUid={onlineUser.uid}
+          isSubmittingMove={onlineSubmittingMove}
+          errorMessage={onlineViewError}
+          onDismissError={() => setOnlineViewError(null)}
+          onSubmitMove={(target, remove) => void handleSubmitOnlineMove(target, remove)}
+          onNextRound={() => void handleNextOnlineRound()}
+          onResetSeries={() => void handleResetOnlineSeries()}
+          onLeaveRoom={() => void handleLeaveOnlineRoom()}
+          showHeaderOfflineIcon={!isOnline && offlineBannerDismissed}
+          onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
+        />
+      ) : isTitleVisible ? (
         <TitleScreen
           activeTab={activeHomeTab}
           onSelectTab={(tab) => setActiveHomeTab(tab)}
@@ -3046,6 +3287,12 @@ export default function App() {
           onResumeXO={handleResumeXO}
           onDiscardSavedXO={() => void handleDiscardSavedXO()}
           savedXO={savedXO}
+          onlineBusy={onlineBusy}
+          onlineError={onlineError}
+          initialJoinCode={initialJoinCode}
+          onCreateOnlineRoom={() => void handleCreateOnlineRoom()}
+          onJoinOnlineRoom={(code) => void handleJoinOnlineRoom(code)}
+          onClearOnlineError={() => setOnlineError(null)}
           selectedCrosswordDifficulty={selectedCrosswordDifficulty}
           onSelectCrosswordDifficulty={(diff) => {
             setSelectedCrosswordDifficulty(diff);

@@ -5,9 +5,12 @@ import {
   Calculator,
   Calendar,
   Check,
+  ChevronDown,
   Flame,
+  Globe,
   Grid3x3,
   Hash,
+  Loader2,
   Play,
   Puzzle,
   RotateCcw,
@@ -21,6 +24,7 @@ import { DAILY_WORKOUT_STAGES } from '../engine/dailyWorkout';
 import { DIFFICULTY_META, OPERATION_META, formatDuration } from '../engine/scoring';
 import { SUDOKU_DIFFICULTY_CONFIGS } from '../engine/sudoku';
 import { XO_DIFFICULTY_META, XO_SERIES_META, XO_VARIANT_META } from '../engine/xo';
+import { normalizeRoomCode } from '../engine/xoOnline';
 import { SettingsModal } from './SettingsModal';
 import type {
   DailyWorkoutSession,
@@ -34,7 +38,6 @@ import type {
   ThemeMode,
   XODifficulty,
   XOGameConfig,
-  XOMark,
   XOMode,
   XOSeriesFormat,
   XOVariant,
@@ -63,6 +66,12 @@ interface TitleScreenProps {
   onResumeXO: () => void;
   onDiscardSavedXO: () => void;
   savedXO: SavedXOState | null;
+  onlineBusy: boolean;
+  onlineError: string | null;
+  initialJoinCode?: string;
+  onCreateOnlineRoom: () => void;
+  onJoinOnlineRoom: (code: string) => void;
+  onClearOnlineError?: () => void;
   selectedCrosswordDifficulty: DifficultyLevel;
   onSelectCrosswordDifficulty: (diff: DifficultyLevel) => void;
   onStartNewCrossword: () => void;
@@ -126,6 +135,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onResumeXO,
   onDiscardSavedXO,
   savedXO,
+  onlineBusy,
+  onlineError,
+  initialJoinCode = '',
+  onCreateOnlineRoom,
+  onJoinOnlineRoom,
+  onClearOnlineError,
   selectedCrosswordDifficulty,
   onSelectCrosswordDifficulty,
   onStartNewCrossword,
@@ -164,6 +179,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const xoDiffMeta = XO_DIFFICULTY_META[xoConfig.difficulty];
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [xoVariantOpen, setXOVariantOpen] = useState(false);
+  const [xoDiffOpen, setXODiffOpen] = useState(false);
+  const [xoSeriesOpen, setXOSeriesOpen] = useState(false);
+  const [joinCode, setJoinCode] = useState(initialJoinCode);
+
+  useEffect(() => {
+    if (initialJoinCode) {
+      setJoinCode(normalizeRoomCode(initialJoinCode));
+    }
+  }, [initialJoinCode]);
 
   const closeSettingsMenu = useCallback((syncHistory = true) => {
     setSettingsOpen(false);
@@ -835,11 +860,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
 
             {/* Opponent Mode (Matches Operation Buttons Style) */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
               {(
                 [
                   { id: 'ai', label: 'ضد Ai', Icon: Bot },
                   { id: 'pvp', label: 'لاعب ضد لاعب', Icon: Users },
+                  { id: 'online', label: 'أونلاين', Icon: Globe },
                 ] as { id: XOMode; label: string; Icon: typeof Bot }[]
               ).map(({ id, label, Icon }) => {
                 const active = xoConfig.mode === id;
@@ -848,177 +874,301 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     key={id}
                     type="button"
                     data-testid={`xo-mode-${id}`}
-                    onClick={() => onChangeXOConfig({ ...xoConfig, mode: id })}
+                    onClick={() => {
+                      onClearOnlineError?.();
+                      onChangeXOConfig({ ...xoConfig, mode: id, playerMark: 'X' });
+                    }}
                     aria-pressed={active}
-                    className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border bg-indigo-50/70 px-3 py-2 text-xs font-semibold transition active:scale-[0.98] dark:bg-indigo-950/60 sm:text-sm ${
+                    className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl border bg-indigo-50/70 px-1.5 py-2 text-[12px] font-semibold leading-snug transition active:scale-[0.98] dark:bg-indigo-950/60 sm:gap-1.5 sm:px-3 sm:text-sm ${
                       active
                         ? 'border-indigo-600 text-indigo-700 shadow-xs dark:border-indigo-400 dark:text-indigo-300'
                         : 'border-slate-200/90 text-slate-700 hover:border-indigo-300 dark:border-slate-800 dark:text-slate-200 dark:hover:border-indigo-700'
                     }`}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
                     <span className="whitespace-nowrap">{label}</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Variant Selector */}
-            <div className="mt-6">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">نوع الشبكة</h3>
-              <div
-                role="radiogroup"
-                aria-label="نوع شبكة X.O"
-                className="mt-3 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800/80"
-              >
-                {(['classic3', 'infinity3', 'classic4'] as XOVariant[]).map((variant) => {
-                  const meta = XO_VARIANT_META[variant];
-                  const active = xoConfig.variant === variant;
-                  return (
-                    <button
-                      key={variant}
-                      type="button"
-                      data-testid={`xo-variant-${variant}`}
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => onChangeXOConfig({ ...xoConfig, variant })}
-                      className={`min-h-[44px] rounded-xl px-2 py-2 text-xs font-semibold transition whitespace-nowrap sm:text-sm ${
-                        active
-                          ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
-                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+            {/* Collapsible X.O Option Groups */}
+            <div className="mt-4 divide-y divide-slate-200/75 border-y border-slate-200/75 dark:divide-slate-800 dark:border-slate-800">
+              {/* Variant Selector (Collapsible) */}
+              <div className="py-2">
+                <button
+                  type="button"
+                  data-testid="xo-variant-toggle"
+                  aria-expanded={xoVariantOpen}
+                  onClick={() => setXOVariantOpen((v) => !v)}
+                  className="flex min-h-[42px] w-full items-center justify-between gap-2 text-right transition"
+                >
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-100 sm:text-base">
+                    نوع الشبكة
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                      {xoVariantMeta.labelAr}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${
+                        xoVariantOpen ? 'rotate-180' : ''
                       }`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </button>
+                {xoVariantOpen && (
+                  <div className="pb-2 pt-1.5">
+                    <div
+                      role="radiogroup"
+                      aria-label="نوع شبكة X.O"
+                      className="grid grid-cols-3 gap-1.5 sm:gap-2"
                     >
-                      {meta.labelAr}
-                    </button>
-                  );
-                })}
+                      {(['classic3', 'infinity3', 'classic4'] as XOVariant[]).map((variant) => {
+                        const meta = XO_VARIANT_META[variant];
+                        const active = xoConfig.variant === variant;
+                        return (
+                          <button
+                            key={variant}
+                            type="button"
+                            data-testid={`xo-variant-${variant}`}
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() =>
+                              onChangeXOConfig({ ...xoConfig, variant, playerMark: 'X' })
+                            }
+                            className={`flex min-h-[42px] items-center justify-center rounded-xl border px-1.5 py-2 text-center text-[12px] font-semibold leading-snug transition active:scale-[0.98] sm:px-2.5 sm:text-sm ${
+                              active
+                                ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                : 'border-slate-200/90 text-slate-600 hover:border-indigo-300 hover:text-slate-900 dark:border-slate-700/80 dark:text-slate-400 dark:hover:border-indigo-700 dark:hover:text-slate-100'
+                            }`}
+                          >
+                            {meta.labelAr}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                      {xoVariantMeta.subtitleAr}
+                    </p>
+                  </div>
+                )}
               </div>
-              <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
-                {xoVariantMeta.labelAr} · {xoVariantMeta.subtitleAr}
-              </p>
+
+              {/* AI Difficulty (Collapsible) */}
+              {xoConfig.mode === 'ai' && (
+                <div className="py-2">
+                  <button
+                    type="button"
+                    data-testid="xo-diff-toggle"
+                    aria-expanded={xoDiffOpen}
+                    onClick={() => setXODiffOpen((v) => !v)}
+                    className="flex min-h-[42px] w-full items-center justify-between gap-2 text-right transition"
+                  >
+                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100 sm:text-base">
+                      مستوى Ai
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                        {xoDiffMeta.labelAr}
+                      </span>
+                      <ChevronDown
+                        className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${
+                          xoDiffOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
+                  {xoDiffOpen && (
+                    <div className="pb-2 pt-1.5">
+                      <div
+                        role="radiogroup"
+                        aria-label="مستوى Ai"
+                        className="grid grid-cols-3 gap-1.5 sm:gap-2"
+                      >
+                        {(['easy', 'medium', 'expert'] as XODifficulty[]).map((diff) => {
+                          const active = xoConfig.difficulty === diff;
+                          return (
+                            <button
+                              key={diff}
+                              type="button"
+                              data-testid={`xo-diff-${diff}`}
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() =>
+                                onChangeXOConfig({
+                                  ...xoConfig,
+                                  difficulty: diff,
+                                  playerMark: 'X',
+                                })
+                              }
+                              className={`flex min-h-[40px] items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-[12px] font-semibold leading-snug transition active:scale-[0.98] sm:px-2.5 sm:text-sm ${
+                                active
+                                  ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                  : 'border-slate-200/90 text-slate-600 hover:border-indigo-300 hover:text-slate-900 dark:border-slate-700/80 dark:text-slate-400 dark:hover:border-indigo-700 dark:hover:text-slate-100'
+                              }`}
+                            >
+                              {XO_DIFFICULTY_META[diff].labelAr}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                        {xoDiffMeta.subtitleAr}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Series Format (Collapsible) */}
+              <div className="py-2">
+                <button
+                  type="button"
+                  data-testid="xo-series-toggle"
+                  aria-expanded={xoSeriesOpen}
+                  onClick={() => setXOSeriesOpen((v) => !v)}
+                  className="flex min-h-[42px] w-full items-center justify-between gap-2 text-right transition"
+                >
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-100 sm:text-base">
+                    نظام الجولات
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                      {XO_SERIES_META[xoConfig.seriesFormat].labelAr}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${
+                        xoSeriesOpen ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </button>
+                {xoSeriesOpen && (
+                  <div className="pb-2 pt-1.5">
+                    <div
+                      role="radiogroup"
+                      aria-label="نظام جولات X.O"
+                      className="grid grid-cols-3 gap-1.5 sm:gap-2"
+                    >
+                      {(['open', 'bo3', 'bo5'] as XOSeriesFormat[]).map((series) => {
+                        const active = xoConfig.seriesFormat === series;
+                        return (
+                          <button
+                            key={series}
+                            type="button"
+                            data-testid={`xo-series-${series}`}
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() =>
+                              onChangeXOConfig({
+                                ...xoConfig,
+                                seriesFormat: series,
+                                playerMark: 'X',
+                              })
+                            }
+                            className={`flex min-h-[40px] items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-[12px] font-semibold leading-snug transition active:scale-[0.98] sm:px-2.5 sm:text-sm ${
+                              active
+                                ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                : 'border-slate-200/90 text-slate-600 hover:border-indigo-300 hover:text-slate-900 dark:border-slate-700/80 dark:text-slate-400 dark:hover:border-indigo-700 dark:hover:text-slate-100'
+                            }`}
+                          >
+                            {XO_SERIES_META[series].labelAr}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* AI Difficulty + Player Mark */}
-            {xoConfig.mode === 'ai' && (
-              <div className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 dark:border-slate-800 sm:grid-cols-2">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    مستوى الذكاء الاصطناعي
-                  </h3>
+            {/* Primary Action: Online Room Lobby vs Local Start */}
+            {xoConfig.mode === 'online' ? (
+              <div className="mt-5 space-y-4">
+                {onlineError && (
                   <div
-                    role="radiogroup"
-                    aria-label="مستوى الذكاء الاصطناعي"
-                    className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800/80"
+                    role="alert"
+                    data-testid="xo-online-error"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
                   >
-                    {(['easy', 'medium', 'expert'] as XODifficulty[]).map((diff) => {
-                      const active = xoConfig.difficulty === diff;
-                      return (
-                        <button
-                          key={diff}
-                          type="button"
-                          data-testid={`xo-diff-${diff}`}
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => onChangeXOConfig({ ...xoConfig, difficulty: diff })}
-                          className={`min-h-[40px] rounded-xl px-2 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
-                            active
-                              ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
-                              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                          }`}
-                        >
-                          {XO_DIFFICULTY_META[diff].labelAr}
-                        </button>
-                      );
-                    })}
+                    {onlineError}
                   </div>
-                  <p className="mt-1.5 text-[13px] text-slate-500 dark:text-slate-400">
-                    {xoDiffMeta.subtitleAr}
-                  </p>
-                </div>
+                )}
 
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    اختر رمزك
-                  </h3>
-                  <div
-                    role="radiogroup"
-                    aria-label="اختيار رمز اللاعب"
-                    className="mt-2.5 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800/80"
+                <button
+                  type="button"
+                  data-testid="xo-create-room-btn"
+                  disabled={onlineBusy}
+                  onClick={onCreateOnlineRoom}
+                  className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-2xl bg-indigo-600 px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.99] disabled:opacity-60 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+                >
+                  {onlineBusy ? (
+                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Globe className="h-5 w-5" aria-hidden="true" />
+                  )}
+                  <span>إنشاء غرفة جديدة</span>
+                </button>
+
+                <div className="border-t border-slate-200/75 pt-4 dark:border-slate-800">
+                  <label
+                    htmlFor="xo-join-code-input"
+                    className="mb-2 block text-xs font-bold text-slate-700 dark:text-slate-300"
                   >
-                    {(['X', 'O'] as XOMark[]).map((mark) => {
-                      const active = xoConfig.playerMark === mark;
-                      return (
-                        <button
-                          key={mark}
-                          type="button"
-                          data-testid={`xo-mark-${mark}`}
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => onChangeXOConfig({ ...xoConfig, playerMark: mark })}
-                          className={`min-h-[40px] rounded-xl px-2 py-1.5 text-xs font-bold transition whitespace-nowrap ${
-                            active
-                              ? mark === 'X'
-                                ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
-                                : 'bg-white text-rose-600 shadow-xs dark:bg-slate-900 dark:text-rose-300'
-                              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                          }`}
-                        >
-                          {mark === 'X' ? 'العب بـ X' : 'العب بـ O'}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="mt-1.5 text-[13px] text-slate-500 dark:text-slate-400">
-                    {xoConfig.playerMark === 'X' ? 'تبدأ النقلة الأولى' : 'يبدأ الذكاء أولًا'}
-                  </p>
+                    لديك رمز غرفة من صديقك؟
+                  </label>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      onJoinOnlineRoom(joinCode);
+                    }}
+                    className="flex items-stretch gap-2"
+                  >
+                    <input
+                      id="xo-join-code-input"
+                      data-testid="xo-join-code-input"
+                      type="text"
+                      dir="ltr"
+                      inputMode="text"
+                      autoComplete="off"
+                      maxLength={6}
+                      placeholder="AB4K9M"
+                      value={joinCode}
+                      onChange={(e) => {
+                        onClearOnlineError?.();
+                        setJoinCode(normalizeRoomCode(e.target.value));
+                      }}
+                      className="min-h-[48px] w-full min-w-0 flex-1 rounded-xl border border-slate-200/90 bg-slate-50/70 px-3 text-center font-num text-base font-bold tracking-[0.18em] text-slate-900 placeholder:tracking-[0.12em] placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:bg-slate-900"
+                    />
+                    <button
+                      type="submit"
+                      data-testid="xo-join-room-btn"
+                      disabled={onlineBusy || joinCode.length !== 6}
+                      className="flex min-h-[48px] shrink-0 items-center justify-center rounded-xl border border-indigo-600 bg-indigo-50/80 px-5 text-sm font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-45 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+                    >
+                      دخول
+                    </button>
+                  </form>
                 </div>
+              </div>
+            ) : (
+              <div className="mt-6">
+                <button
+                  type="button"
+                  data-start="true"
+                  data-testid="start-xo-btn"
+                  onClick={onStartNewXO}
+                  className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-2xl bg-indigo-600 px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.99] dark:bg-indigo-500 dark:hover:bg-indigo-600"
+                >
+                  <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+                  <span>ابدأ لعبة X.O</span>
+                </button>
               </div>
             )}
-
-            {/* Series Format */}
-            <div className="mt-5 border-t border-slate-100 pt-5 dark:border-slate-800">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">نظام الجولات</h3>
-              <div
-                role="radiogroup"
-                aria-label="نظام جولات X.O"
-                className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800/80"
-              >
-                {(['open', 'bo3', 'bo5'] as XOSeriesFormat[]).map((series) => {
-                  const active = xoConfig.seriesFormat === series;
-                  return (
-                    <button
-                      key={series}
-                      type="button"
-                      data-testid={`xo-series-${series}`}
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => onChangeXOConfig({ ...xoConfig, seriesFormat: series })}
-                      className={`min-h-[40px] rounded-xl px-2 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
-                        active
-                          ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
-                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                      }`}
-                    >
-                      {XO_SERIES_META[series].labelAr}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Primary Start X.O CTA */}
-            <div className="mt-6">
-              <button
-                type="button"
-                data-start="true"
-                data-testid="start-xo-btn"
-                onClick={onStartNewXO}
-                className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-2xl bg-indigo-600 px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.99] dark:bg-indigo-500 dark:hover:bg-indigo-600"
-              >
-                <Play className="h-5 w-5 fill-current" aria-hidden="true" />
-                <span>ابدأ لعبة X.O</span>
-              </button>
-            </div>
           </section>
 
           {/* Secondary Column: Resume Saved X.O */}

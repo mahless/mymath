@@ -52,6 +52,7 @@ export default defineConfig(({ command }) => {
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           navigateFallback: isBuild ? 'index.html' : null,
           navigateFallbackDenylist: [/^\/api\//, /^\/assets\//],
           globPatterns: isBuild ? ['**/*.{js,css,html,ico,png,svg,woff,woff2}'] : [],

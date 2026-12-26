@@ -136,7 +136,7 @@ export interface DailyWorkoutSession {
 }
 
 export type XOMark = 'X' | 'O';
-export type XOMode = 'ai' | 'pvp';
+export type XOMode = 'ai' | 'pvp' | 'online';
 export type XOVariant = 'classic3' | 'infinity3' | 'classic4';
 export type XODifficulty = 'easy' | 'medium' | 'expert';
 export type XOSeriesFormat = 'open' | 'bo3' | 'bo5';

@@ -1,0 +1,331 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives (supports Anonymous Auth & Google Auth)
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRoomCode(id) {
+      return id is string && id.size() == 6 && id.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidBoardArray(board, variant) {
+      return board is list &&
+        ((variant == 'classic4' && board.size() == 16) ||
+         ((variant == 'classic3' || variant == 'infinity3') && board.size() == 9)) &&
+        board[0] is string &&
+        (board[0] == '' || board[0] == 'X' || board[0] == 'O') &&
+        board.hasOnly(['', 'X', 'O']);
+    }
+
+    function isValidQueueArray(queue, variant) {
+      return queue is list &&
+        ((variant == 'infinity3' && queue.size() <= 3) ||
+         (variant == 'classic3' && queue.size() <= 9) ||
+         (variant == 'classic4' && queue.size() <= 16)) &&
+        (queue.size() == 0 || (queue[0] is int && queue[0] >= 0 && queue[0] <= 15));
+    }
+
+    function isValidWinningLine(line) {
+      return line is list &&
+        line.size() <= 4 &&
+        (line.size() == 0 || (line[0] is int && line[0] >= 0 && line[0] <= 15));
+    }
+
+    function isValidXORoom(data) {
+      let requiredKeys = [
+        'roomCode',
+        'status',
+        'variant',
+        'seriesFormat',
+        'hostUid',
+        'hostName',
+        'guestUid',
+        'guestName',
+        'board',
+        'turn',
+        'startingMark',
+        'xQueue',
+        'oQueue',
+        'moveCount',
+        'lastMoveIndex',
+        'lastRemovedIndex',
+        'lastRemovedMark',
+        'winner',
+        'winningLine',
+        'xWins',
+        'oWins',
+        'draws',
+        'roundNumber',
+        'createdAt',
+        'updatedAt'
+      ];
+
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(requiredKeys) &&
+        isValidRoomCode(data.roomCode) &&
+        (data.status is string && data.status in ['waiting', 'playing', 'round_over', 'series_over', 'abandoned']) &&
+        (data.variant is string && data.variant in ['classic3', 'infinity3', 'classic4']) &&
+        (data.seriesFormat is string && data.seriesFormat in ['open', 'bo3', 'bo5']) &&
+        (data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')) &&
+        (data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40) &&
+        (data.guestUid == null || (data.guestUid is string && data.guestUid.size() >= 1 && data.guestUid.size() <= 128 && data.guestUid.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+        (data.guestName == null || (data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 40)) &&
+        isValidBoardArray(data.board, data.variant) &&
+        (data.turn is string && (data.turn == 'X' || data.turn == 'O')) &&
+        (data.startingMark is string && (data.startingMark == 'X' || data.startingMark == 'O')) &&
+        isValidQueueArray(data.xQueue, data.variant) &&
+        isValidQueueArray(data.oQueue, data.variant) &&
+        (data.moveCount is int && data.moveCount >= 0 && data.moveCount <= 200) &&
+        (data.lastMoveIndex is int && data.lastMoveIndex >= -1 && data.lastMoveIndex <= 15) &&
+        (data.lastRemovedIndex is int && data.lastRemovedIndex >= -1 && data.lastRemovedIndex <= 15) &&
+        (data.lastRemovedMark is string && data.lastRemovedMark in ['', 'X', 'O']) &&
+        (data.winner is string && data.winner in ['', 'X', 'O', 'draw']) &&
+        isValidWinningLine(data.winningLine) &&
+        (data.xWins is int && data.xWins >= 0 && data.xWins <= 999) &&
+        (data.oWins is int && data.oWins >= 0 && data.oWins <= 999) &&
+        (data.draws is int && data.draws >= 0 && data.draws <= 999) &&
+        (data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 999) &&
+        (data.createdAt is timestamp) &&
+        (data.updatedAt is timestamp);
+    }
+
+    function isParticipant() {
+      return isSignedIn() &&
+        (existing().hostUid == request.auth.uid || existing().guestUid == request.auth.uid);
+    }
+
+    function isImmutableCoreUnchanged() {
+      return incoming().roomCode == existing().roomCode &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().hostName == existing().hostName &&
+        incoming().variant == existing().variant &&
+        incoming().seriesFormat == existing().seriesFormat &&
+        incoming().createdAt == existing().createdAt;
+    }
+
+    function isJoinAction() {
+      return existing().status == 'waiting' &&
+        existing().guestUid == null &&
+        request.auth.uid != existing().hostUid &&
+        incoming().guestUid == request.auth.uid &&
+        incoming().guestName is string &&
+        incoming().status == 'playing' &&
+        incoming().updatedAt == request.time &&
+        isImmutableCoreUnchanged() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['guestUid', 'guestName', 'status', 'updatedAt']);
+    }
+
+    function isMoveAction() {
+      let isActivePlayer =
+        (existing().turn == 'X' && request.auth.uid == existing().hostUid) ||
+        (existing().turn == 'O' && request.auth.uid == existing().guestUid);
+      let dx = incoming().xWins - existing().xWins;
+      let doW = incoming().oWins - existing().oWins;
+      let dd = incoming().draws - existing().draws;
+      let validOngoing =
+        incoming().status == 'playing' &&
+        incoming().winner == '' &&
+        incoming().turn != existing().turn &&
+        dx == 0 && doW == 0 && dd == 0;
+      let validRoundEnd =
+        incoming().status in ['round_over', 'series_over'] &&
+        incoming().winner in ['X', 'O', 'draw'] &&
+        ((incoming().winner == 'X' && dx == 1 && doW == 0 && dd == 0) ||
+         (incoming().winner == 'O' && dx == 0 && doW == 1 && dd == 0) ||
+         (incoming().winner == 'draw' && dx == 0 && doW == 0 && dd == 1));
+
+      return existing().status == 'playing' &&
+        existing().guestUid != null &&
+        isActivePlayer &&
+        incoming().guestUid == existing().guestUid &&
+        incoming().guestName == existing().guestName &&
+        incoming().moveCount == existing().moveCount + 1 &&
+        (validOngoing || validRoundEnd) &&
+        incoming().updatedAt == request.time &&
+        isImmutableCoreUnchanged() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'board',
+          'turn',
+          'xQueue',
+          'oQueue',
+          'moveCount',
+          'lastMoveIndex',
+          'lastRemovedIndex',
+          'lastRemovedMark',
+          'winner',
+          'winningLine',
+          'xWins',
+          'oWins',
+          'draws',
+          'status',
+          'updatedAt'
+        ]);
+    }
+
+    function isNextRoundAction() {
+      return isParticipant() &&
+        existing().status == 'round_over' &&
+        existing().guestUid != null &&
+        incoming().guestUid == existing().guestUid &&
+        incoming().guestName == existing().guestName &&
+        incoming().status == 'playing' &&
+        incoming().roundNumber == existing().roundNumber + 1 &&
+        incoming().board.hasOnly(['']) &&
+        incoming().moveCount == 0 &&
+        incoming().winner == '' &&
+        incoming().winningLine.size() == 0 &&
+        incoming().lastMoveIndex == -1 &&
+        incoming().lastRemovedIndex == -1 &&
+        incoming().lastRemovedMark == '' &&
+        incoming().xQueue.size() == 0 &&
+        incoming().oQueue.size() == 0 &&
+        incoming().xWins == existing().xWins &&
+        incoming().oWins == existing().oWins &&
+        incoming().draws == existing().draws &&
+        incoming().updatedAt == request.time &&
+        isImmutableCoreUnchanged() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'board',
+          'turn',
+          'startingMark',
+          'xQueue',
+          'oQueue',
+          'moveCount',
+          'lastMoveIndex',
+          'lastRemovedIndex',
+          'lastRemovedMark',
+          'winner',
+          'winningLine',
+          'roundNumber',
+          'status',
+          'updatedAt'
+        ]);
+    }
+
+    function isResetSeriesAction() {
+      return isParticipant() &&
+        existing().status == 'series_over' &&
+        existing().guestUid != null &&
+        incoming().guestUid == existing().guestUid &&
+        incoming().guestName == existing().guestName &&
+        incoming().status == 'playing' &&
+        incoming().roundNumber == 1 &&
+        incoming().board.hasOnly(['']) &&
+        incoming().xWins == 0 &&
+        incoming().oWins == 0 &&
+        incoming().draws == 0 &&
+        incoming().moveCount == 0 &&
+        incoming().winner == '' &&
+        incoming().winningLine.size() == 0 &&
+        incoming().lastMoveIndex == -1 &&
+        incoming().lastRemovedIndex == -1 &&
+        incoming().lastRemovedMark == '' &&
+        incoming().xQueue.size() == 0 &&
+        incoming().oQueue.size() == 0 &&
+        incoming().updatedAt == request.time &&
+        isImmutableCoreUnchanged() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'board',
+          'turn',
+          'startingMark',
+          'xQueue',
+          'oQueue',
+          'moveCount',
+          'lastMoveIndex',
+          'lastRemovedIndex',
+          'lastRemovedMark',
+          'winner',
+          'winningLine',
+          'xWins',
+          'oWins',
+          'draws',
+          'roundNumber',
+          'status',
+          'updatedAt'
+        ]);
+    }
+
+    function isLeaveAction() {
+      return isParticipant() &&
+        existing().status != 'abandoned' &&
+        incoming().status == 'abandoned' &&
+        incoming().updatedAt == request.time &&
+        isImmutableCoreUnchanged() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    match /xo_rooms/{roomId} {
+      // Allow checking existence (resource == null), waiting rooms by exact code, or own active/finished rooms
+      allow get: if isSignedIn() &&
+        isValidRoomCode(roomId) &&
+        (resource == null ||
+         existing().hostUid == request.auth.uid ||
+         existing().guestUid == request.auth.uid ||
+         (existing().status == 'waiting' && existing().guestUid == null));
+
+      // Prevent room scraping/enumeration
+      allow list: if false;
+
+      // Host creates a new waiting room
+      allow create: if isSignedIn() &&
+        isValidRoomCode(roomId) &&
+        isValidXORoom(incoming()) &&
+        incoming().roomCode == roomId &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().guestUid == null &&
+        incoming().guestName == null &&
+        incoming().status == 'waiting' &&
+        incoming().board.hasOnly(['']) &&
+        incoming().turn == 'X' &&
+        incoming().startingMark == 'X' &&
+        incoming().moveCount == 0 &&
+        incoming().lastMoveIndex == -1 &&
+        incoming().lastRemovedIndex == -1 &&
+        incoming().lastRemovedMark == '' &&
+        incoming().winner == '' &&
+        incoming().winningLine.size() == 0 &&
+        incoming().xQueue.size() == 0 &&
+        incoming().oQueue.size() == 0 &&
+        incoming().xWins == 0 &&
+        incoming().oWins == 0 &&
+        incoming().draws == 0 &&
+        incoming().roundNumber == 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      // Action-based hardened updates with terminal state lock
+      allow update: if isSignedIn() &&
+        isValidRoomCode(roomId) &&
+        existing().status != 'abandoned' &&
+        isValidXORoom(incoming()) && (
+          isJoinAction() ||
+          isMoveAction() ||
+          isNextRoundAction() ||
+          isResetSeriesAction() ||
+          isLeaveAction()
+        );
+
+      // Host may cancel/delete an unjoined waiting room
+      allow delete: if isSignedIn() &&
+        isValidRoomCode(roomId) &&
+        existing().hostUid == request.auth.uid &&
+        existing().status == 'waiting' &&
+        existing().guestUid == null;
+    }
+  }
+}
