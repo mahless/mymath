@@ -956,6 +956,68 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 )}
               </div>
 
+              {/* Series Format (Collapsible) */}
+              <div className="py-2">
+                <button
+                  type="button"
+                  data-testid="xo-series-toggle"
+                  aria-expanded={xoSeriesOpen}
+                  onClick={() => setXOSeriesOpen((v) => !v)}
+                  className="flex min-h-[42px] w-full items-center justify-between gap-2 text-right transition"
+                >
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-100 sm:text-base">
+                    نظام الجولات
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                      {XO_SERIES_META[xoConfig.seriesFormat].labelAr}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${
+                        xoSeriesOpen ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </button>
+                {xoSeriesOpen && (
+                  <div className="pb-2 pt-1.5">
+                    <div
+                      role="radiogroup"
+                      aria-label="نظام جولات X.O"
+                      className="grid grid-cols-3 gap-1.5 sm:gap-2"
+                    >
+                      {(['open', 'bo3', 'bo5'] as XOSeriesFormat[]).map((series) => {
+                        const active = xoConfig.seriesFormat === series;
+                        return (
+                          <button
+                            key={series}
+                            type="button"
+                            data-testid={`xo-series-${series}`}
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() =>
+                              onChangeXOConfig({
+                                ...xoConfig,
+                                seriesFormat: series,
+                                playerMark: 'X',
+                              })
+                            }
+                            className={`flex min-h-[40px] items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-[12px] font-semibold leading-snug transition active:scale-[0.98] sm:px-2.5 sm:text-sm ${
+                              active
+                                ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                : 'border-slate-200/90 text-slate-600 hover:border-indigo-300 hover:text-slate-900 dark:border-slate-700/80 dark:text-slate-400 dark:hover:border-indigo-700 dark:hover:text-slate-100'
+                            }`}
+                          >
+                            {XO_SERIES_META[series].labelAr}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* AI Difficulty (Collapsible) */}
               {xoConfig.mode === 'ai' && (
                 <div className="py-2">
@@ -1022,68 +1084,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   )}
                 </div>
               )}
-
-              {/* Series Format (Collapsible) */}
-              <div className="py-2">
-                <button
-                  type="button"
-                  data-testid="xo-series-toggle"
-                  aria-expanded={xoSeriesOpen}
-                  onClick={() => setXOSeriesOpen((v) => !v)}
-                  className="flex min-h-[42px] w-full items-center justify-between gap-2 text-right transition"
-                >
-                  <span className="text-sm font-bold text-slate-900 dark:text-slate-100 sm:text-base">
-                    نظام الجولات
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                      {XO_SERIES_META[xoConfig.seriesFormat].labelAr}
-                    </span>
-                    <ChevronDown
-                      className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${
-                        xoSeriesOpen ? 'rotate-180' : ''
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </span>
-                </button>
-                {xoSeriesOpen && (
-                  <div className="pb-2 pt-1.5">
-                    <div
-                      role="radiogroup"
-                      aria-label="نظام جولات X.O"
-                      className="grid grid-cols-3 gap-1.5 sm:gap-2"
-                    >
-                      {(['open', 'bo3', 'bo5'] as XOSeriesFormat[]).map((series) => {
-                        const active = xoConfig.seriesFormat === series;
-                        return (
-                          <button
-                            key={series}
-                            type="button"
-                            data-testid={`xo-series-${series}`}
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() =>
-                              onChangeXOConfig({
-                                ...xoConfig,
-                                seriesFormat: series,
-                                playerMark: 'X',
-                              })
-                            }
-                            className={`flex min-h-[40px] items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-[12px] font-semibold leading-snug transition active:scale-[0.98] sm:px-2.5 sm:text-sm ${
-                              active
-                                ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300'
-                                : 'border-slate-200/90 text-slate-600 hover:border-indigo-300 hover:text-slate-900 dark:border-slate-700/80 dark:text-slate-400 dark:hover:border-indigo-700 dark:hover:text-slate-100'
-                            }`}
-                          >
-                            {XO_SERIES_META[series].labelAr}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
             </div>
 
             {/* Primary Action: Online Room Lobby vs Local Start */}
